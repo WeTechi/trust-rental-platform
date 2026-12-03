@@ -11,6 +11,8 @@ The production web and apps get built here after the demo is approved.
 | `demo/` | Static clickable demo (no build step). Open `demo/index.html` or serve the folder. |
 | `demo/js/model.js` | 36-month financial model: the single source of the business plan's numbers |
 | `demo/js/data.js` | Sample data. Every name, address and review is invented. |
+| `demo/js/fx.js` | Motion layer: 3D hero city (three.js 0.149 from jsDelivr, lazy), card tilt, reveal, count-up. Falls back to the SVG skyline; off under reduced motion. |
+| `demo/img/` | Sample photos, all CC0 (Openverse / WordPress Photo Directory); sources in `img/credits.json` |
 | `model/run.js` | Prints the base-case projection: `node model/run.js` (`--json` for all rows) |
 | `docs/ROADMAP.md` | Steps from demo approval to production web + apps |
 | `share/` | Files for reviewers: `Astha-Business-Plan.pdf` (export of the plan doc) and `Astha-Demo.html` (the whole demo in one file) |

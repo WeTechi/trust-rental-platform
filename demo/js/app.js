@@ -49,6 +49,15 @@ const track = status => {
 };
 
 /* ---------- pictures ---------- */
+// Sample photos (CC0, Openverse / WordPress Photo Directory). Listings added in the demo have none,
+// as a real one would until the field team visits: those keep the drawn building.
+const PHOTO = { p1: 'ext1', p2: 'ext1', p3: 'ext3', p4: 'ext4', p5: 'ext7', p6: 'ext9', p7: 'ext5', p8: 'ext8', p9: 'ext4', p10: 'ext2', p11: 'ext4', p12: 'ext6' };
+const POS = { ext1: '50% 92%', ext4: '50% 35%', ext9: '50% 100%' };
+const ROOMS = ['বাইরে থেকে', 'বসার ঘর', 'শোবার ঘর', 'রান্নাঘর', 'বাথরুম'];
+const bedOf = l => l.type === 'Bachelor' ? 'bed3' : l.rent >= 40000 ? 'bed1' : 'bed2';
+const photos = l => PHOTO[l.id] ? [PHOTO[l.id], 'liv1', bedOf(l), 'kit1', 'bath1'] : [];
+const imgSrc = n => (window.IMG && window.IMG[n]) || `img/${n}.jpg`;
+const photo = (n, alt, lazy = true) => `<img src="${imgSrc(n)}" alt="${esc(alt)}" ${lazy ? 'loading="lazy" ' : ''}decoding="async" style="object-position:${POS[n] || '50% 50%'}">`;
 function house(l, tag) {
   const h = l.hue ?? 200, gid = `g${l.id}${tag || ''}`;
   let r = [...l.id].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 233280;
@@ -114,7 +123,7 @@ let filt = { area: '', maxRent: '', beds: '', type: '', fac: [] };
 function card(l) {
   const L = landlord(l.landlord);
   return `<a class="card lst" href="#listing-${l.id}">
-    <div class="pic">${house(l, 'c')}${chip(STATUS_CHIP[l.status], STATUS_BN[l.status])}</div>
+    <div class="pic">${PHOTO[l.id] ? photo(PHOTO[l.id], l.building + ' ভবন') + `<span class="ph">${bn(photos(l).length)}টি ছবি</span>` : house(l, 'c')}${chip(STATUS_CHIP[l.status], STATUS_BN[l.status])}</div>
     <div class="body">
       <div class="row" style="justify-content:space-between"><span class="price">${money(l.rent)} <small>/ মাস</small></span>${L.verified ? chip('v', '✓ যাচাইকৃত') : ''}</div>
       <b>${esc(l.building)}, ${esc(S.areaBn[l.area] || l.area)}</b>
@@ -132,10 +141,11 @@ function results() {
     .filter(l => filt.fac.every(f => l.facilities.includes(f)));
 }
 function viewHome() {
-  const n = results();
+  const n = results(), live = listings().filter(l => l.status === 'Available' && landlord(l.landlord).verified).length;
   app.innerHTML = `
   <div class="hero"><div class="wrap">
     <div>
+      <span class="live"><i></i><span><span class="count">${bn(live)}</span>টি যাচাইকৃত বাসা এখন খালি</span></span>
       <h1>বাসা খুঁজুন, যাচাই করা বাড়িওয়ালার কাছে</h1>
       <p>প্রতিটা বাড়িওয়ালার পরিচয় যাচাই করা, আর আগের ভাড়াটিয়াদের review দেখে সিদ্ধান্ত নেওয়া যায়। ভাড়াটিয়াও একবার যাচাই হলে সেই profile দিয়ে যেকোনো বাসায় আবেদন করতে পারেন।</p>
       <form class="search" id="sf">
@@ -147,10 +157,14 @@ function viewHome() {
       </form>
       <div class="trust3"><span>NID যাচাই</span><span>দুই পক্ষের review</span><span>ডিজিটাল চুক্তি</span></div>
     </div>
-    <div>${skyline()}</div>
+    <div class="hero-art">${skyline()}
+      <div class="float f1"><b>যাচাইকৃত বাড়িওয়ালা</b><span>★ ৪.৮ · ১৪ জন আগের ভাড়াটিয়া</span></div>
+      <div class="float f2"><b>যাচাইকৃত ভাড়াটিয়া</b><span>২টি আগের ভাড়া, ★ ৫.০</span></div>
+      <div class="float f3"><b>চুক্তি সই হয়েছে</b><span>দুই পক্ষই OTP দিয়ে</span></div>
+    </div>
   </div></div>
   <section class="band"><div class="wrap">
-    <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">${bn(n.length)}টি বাসা পাওয়া গেছে</h2><span class="muted small">Pilot এলাকা: ${S.areas.map(a => S.areaBn[a]).join(', ')}</span></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0"><span class="count">${bn(n.length)}</span>টি বাসা পাওয়া গেছে</h2><span class="muted small">Pilot এলাকা: ${S.areas.map(a => S.areaBn[a]).join(', ')}</span></div>
     <div class="filters">${Object.entries(S.facilityBn).slice(0, 5).map(([k, v]) => `<button class="toggle ${filt.fac.includes(k) ? 'on' : ''}" data-fac="${k}" aria-pressed="${filt.fac.includes(k)}">${v}</button>`).join('')}</div>
     ${n.length ? `<div class="cards">${n.map(card).join('')}</div>` : `<div class="card empty">এই filter-এ কোনো বাসা নেই। Filter কমিয়ে দেখুন।</div>`}
   </div></section>`;
@@ -167,13 +181,18 @@ function viewListing(id) {
   const L = landlord(l.landlord), revs = S.landlordReviews[l.landlord] || [];
   const mine = st.apps.find(a => a.listing === id && a.tenant === 'T1');
   const visit = st.visits.find(v => v.listing === id);
+  const ph = photos(l);
   const R = L.rating, cats = [['behaviour', 'আচরণ'], ['maintenance', 'মেরামত'], ['caretaker', 'কেয়ারটেকার'], ['security', 'নিরাপত্তা'], ['deposit', 'অ্যাডভান্স ফেরত']];
   app.innerHTML = `<div class="wrap band">
   <p class="small"><a href="#home">← সব বাসা</a></p>
   <div class="detail">
     <div>
-      <div class="gallery">${house(l, 'd')}</div>
-      <div class="row" style="margin:16px 0 4px">${chip(STATUS_CHIP[l.status], STATUS_BN[l.status])}${L.verified ? chip('v', '✓ বাড়িওয়ালা যাচাইকৃত') : chip('w', 'বাড়িওয়ালার যাচাই বাকি')}${chip('b', 'ছবি: field team তুলেছে')}</div>
+      ${ph.length ? `<div class="gallery"><div id="gmain">${photo(ph[0], ROOMS[0], false)}</div>
+        <button class="gnav prev" type="button" data-g="-1" aria-label="আগের ছবি">‹</button><button class="gnav next" type="button" data-g="1" aria-label="পরের ছবি">›</button>
+        <span class="gcap" id="gcap">${ROOMS[0]} · ${bn(1)}/${bn(ph.length)}</span></div>
+      <div class="thumbs">${ph.map((n, i) => `<button type="button" class="${i ? '' : 'on'}" data-gi="${i}" aria-label="${ROOMS[i]}">${photo(n, ROOMS[i])}<span>${ROOMS[i]}</span></button>`).join('')}</div>`
+      : `<div class="gallery">${house(l, 'd')}</div>`}
+      <div class="row" style="margin:16px 0 4px">${chip(STATUS_CHIP[l.status], STATUS_BN[l.status])}${L.verified ? chip('v', '✓ বাড়িওয়ালা যাচাইকৃত') : chip('w', 'বাড়িওয়ালার যাচাই বাকি')}${chip('b', ph.length ? 'নমুনা ছবি · আসল listing-এ field team তুলবে' : 'Field team-এর ছবি তোলা বাকি')}</div>
       <h1 style="font-size:clamp(26px,3.4vw,38px)">${esc(l.building)}, ফ্ল্যাট ${esc(l.flat)}</h1>
       <p class="muted">${esc(l.road)}${l.block ? ', ' + esc(l.block) : ''}, ${esc(S.areaBn[l.area] || l.area)}, ঢাকা · ${bn(l.floor)} তলা</p>
       <div class="card"><table class="tbl"><tbody>
@@ -204,6 +223,22 @@ function viewListing(id) {
       </div>
     </aside>
   </div></div>`;
+  if (ph.length) {
+    let gi = 0;
+    const show = i => {
+      gi = (i + ph.length) % ph.length;
+      const main = app.querySelector('#gmain'), next = document.createElement('div');
+      next.innerHTML = photo(ph[gi], ROOMS[gi], false); next.firstChild.classList.add('fade');
+      main.replaceChildren(next.firstChild);
+      app.querySelector('#gcap').textContent = `${ROOMS[gi]} · ${bn(gi + 1)}/${bn(ph.length)}`;
+      app.querySelectorAll('[data-gi]').forEach(b => b.classList.toggle('on', +b.dataset.gi === gi));
+    };
+    app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => show(gi + +b.dataset.g));
+    app.querySelectorAll('[data-gi]').forEach(b => b.onclick = () => show(+b.dataset.gi));
+    const g = app.querySelector('.gallery');
+    g.tabIndex = 0; g.setAttribute('aria-label', 'ছবি, বাম-ডান arrow দিয়ে বদলান');
+    g.onkeydown = e => { if (e.key === 'ArrowLeft') show(gi - 1); if (e.key === 'ArrowRight') show(gi + 1); };
+  }
   const bv = app.querySelector('#bv'), ba = app.querySelector('#ba');
   if (bv) bv.onclick = () => modal(`<h2>বাসা দেখার সময়</h2><p class="muted small">${esc(l.building)}, ফ্ল্যাট ${esc(l.flat)}। বাড়িওয়ালা বা কেয়ারটেকার SMS-এ নিশ্চিত করবেন।</p>
     <form id="vf"><div class="grid2"><div class="field"><label for="vd">তারিখ</label><input id="vd" type="date" required value="2027-05-20"></div>
@@ -479,7 +514,7 @@ function viewBusiness() {
     const YA = v => mid - v / vmax * (mid - T);
     const cmin = Math.min(0, ...rows.map(r => r.cash)), cmax = Math.max(0, ...rows.map(r => r.cash));
     const YB = v => mid + 22 + (cmax - v) / ((cmax - cmin) || 1) * (H - B - mid - 22);
-    const line = (f, c, w) => `<path d="${rows.map((r, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + f(r).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`;
+    const line = (f, c, w) => `<path pathLength="1" d="${rows.map((r, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + f(r).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`;
     const ticks = [0, vmax / 2].map(v => `<line x1="${L}" x2="${W - R}" y1="${YA(v)}" y2="${YA(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${YA(v) + 4}" text-anchor="end" font-size="12" fill="var(--soft)">${(v / 1e5).toFixed(0)}L</text>`).join('');
     const yrs = W < 520 ? '' : [0, 12, 24].map(i => `<text x="${X(i)}" y="${H - 8}" font-size="12" fill="var(--soft)">${rows[i].year}</text>`).join('');
     const be = res.breakEven ? `<line x1="${X(res.breakEven - 1)}" x2="${X(res.breakEven - 1)}" y1="${T}" y2="${mid}" stroke="var(--soft)" stroke-dasharray="3 3"/><text x="${X(res.breakEven - 1) - 6}" y="${T + 12}" text-anchor="end" font-size="12" font-weight="600" fill="var(--ink)">Break-even</text>` : '';
@@ -487,7 +522,7 @@ function viewBusiness() {
     svg.innerHTML = `${ticks}${be}${line(r => YA(r.cost), 'var(--soft)', 2)}${line(r => YA(r.revenue), 'var(--teal)', 2.5)}
       <line x1="${L}" x2="${W - R}" y1="${YB(0)}" y2="${YB(0)}" stroke="var(--line)"/><text x="${L - 6}" y="${YB(0) + 4}" text-anchor="end" font-size="12" fill="var(--soft)">০</text>
       ${rows.map((r, i) => `<rect x="${(X(i) - 3).toFixed(1)}" y="${Math.min(YB(0), YB(r.cash)).toFixed(1)}" width="6" height="${Math.abs(YB(r.cash) - YB(0)).toFixed(1)}" fill="var(--amber)" opacity="${i === lowI ? 1 : .45}"><title>${MON[r.month - 1]} ${r.year}: cash ${(r.cash / 1e5).toFixed(1)} লাখ</title></rect>`).join('')}
-      <text x="${Math.min(X(lowI), W - 150)}" y="${Math.min(YB(rows[lowI].cash) + 16, H - 12)}" font-size="12" font-weight="600" fill="var(--ink)">সর্বনিম্ন ${(rows[lowI].cash / 1e5).toFixed(1)} লাখ</text>${yrs}`;
+      <text x="${Math.min(X(lowI), W - 150)}" y="${Math.min(YB(rows[lowI].cash) + 16, H - 28)}" font-size="12" font-weight="600" fill="var(--ink)">সর্বনিম্ন ${(rows[lowI].cash / 1e5).toFixed(1)} লাখ</text>${yrs}`;
   };
   const ro = new ResizeObserver(draw); ro.observe(svg);
   app.querySelectorAll('input[type=range]').forEach(s => s.oninput = () => {
