@@ -103,5 +103,40 @@
   "creator": "沈唁",
   "license": "cc0 1.0",
   "source": "https://wordpress.org/photos/photo/466661d0f9/"
+ },
+ {
+  "file": "pano-liv.jpg",
+  "title": "Lythwood Lounge (360° equirectangular panorama, tonemapped JPG, resized to 2560x1280)",
+  "creator": "Greg Zaal (Poly Haven)",
+  "license": "cc0 1.0",
+  "source": "https://polyhaven.com/a/lythwood_lounge"
+ },
+ {
+  "file": "pano-bed.jpg",
+  "title": "Lythwood Room (360° equirectangular panorama, tonemapped JPG, resized to 2560x1280)",
+  "creator": "Greg Zaal (Poly Haven)",
+  "license": "cc0 1.0",
+  "source": "https://polyhaven.com/a/lythwood_room"
+ },
+ {
+  "file": "pano-kit.jpg",
+  "title": "Kiara Interior (360° equirectangular panorama, tonemapped JPG, resized to 2560x1280)",
+  "creator": "Greg Zaal (Poly Haven)",
+  "license": "cc0 1.0",
+  "source": "https://polyhaven.com/a/kiara_interior"
+ },
+ {
+  "file": "pano-bath.jpg",
+  "title": "En Suite (360° equirectangular panorama, tonemapped JPG, resized to 2560x1280)",
+  "creator": "Greg Zaal (Poly Haven)",
+  "license": "cc0 1.0",
+  "source": "https://polyhaven.com/a/en_suite"
+ },
+ {
+  "file": "pano-din.jpg",
+  "title": "Cayley Interior (360° equirectangular panorama, tonemapped JPG, resized to 2560x1280)",
+  "creator": "Greg Zaal (Poly Haven)",
+  "license": "cc0 1.0",
+  "source": "https://polyhaven.com/a/cayley_interior"
  }
 ]

@@ -82,15 +82,10 @@
     }
     if (cityState !== 'idle' || !webgl()) return;
     cityState = 'loading';
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js';
-    s.async = true;
-    s.onload = () => {
-      try { city = makeCity(window.THREE); cityState = 'ready'; mountCity(); }
+    window.loadThree().then(T => {
+      try { city = makeCity(T); cityState = 'ready'; mountCity(); }
       catch (err) { cityState = 'failed'; console.warn('3D hero off:', err); }
-    };
-    s.onerror = () => { cityState = 'failed'; };
-    document.head.append(s);
+    }, () => { cityState = 'failed'; });
   }
 
   function makeCity(THREE) {
@@ -241,6 +236,31 @@
     document.addEventListener('visibilitychange', wake);
     return { canvas, resize, wake };
   }
+
+  /* ---------- touch feel: ripple on press, mouse-drag for side-scrolling rows ---------- */
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest('.btn, .toggle');
+    if (!b || RM.matches || b.disabled) return;
+    const r = b.getBoundingClientRect(), s = Math.max(r.width, r.height), i = document.createElement('span');
+    i.className = 'rip'; i.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;
+    b.append(i); setTimeout(() => i.remove(), 600);
+  });
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    const h = e.pointerType === 'mouse' && e.button === 0 && e.target.closest('.hscroll');
+    if (h) drag = { h, x: e.clientX, left: h.scrollLeft, moved: false };
+  });
+  addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) > 6) { drag.moved = true; drag.h.classList.add('dragging'); }
+    if (drag.moved) drag.h.scrollLeft = drag.left - dx;
+  });
+  addEventListener('pointerup', () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (d.moved) { const stop = ev => { ev.preventDefault(); ev.stopPropagation(); }; addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => { removeEventListener('click', stop, { capture: true }); d.h.classList.remove('dragging'); }, 0); }
+  });
 
   /* ---------- wire up ---------- */
   function enhance(enter) {

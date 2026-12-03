@@ -1,7 +1,7 @@
 /*
 VOICE: a calm, trustworthy product people hand their home and deposit to; plain Bengali, no hype.
 IDEA: a verified rental ledger: every flat, landlord and tenant carries a seal and a paper trail.
-PICTURE: a living 3D Dhaka block in the hero (one verified tower, amber pins on free flats); drawn buildings per flat; a live lifecycle track.
+PICTURE: a living 3D Dhaka block in the hero (one verified tower, amber pins on free flats); 360° room tours; a drawn Dhaka map with price pins; a live lifecycle track.
 COLOUR and TYPE: the deck's navy field, teal for verified, amber only for actions; Hind Siliguri for Bengali and Latin.
 LAYOUT: app shell, role switch in the top bar, content to 1240px, one column under 600px. MOTION: cards rise in, tilt under the pointer, numbers count up; all off under reduced motion.
 */
@@ -248,3 +248,233 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
 .thumbs img { width: 100%; height: 100%; object-fit: cover; display: block }
 .thumbs span { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 4px; background: linear-gradient(transparent, rgb(0 0 0 / .65)); color: #fff; font-size: 12px; text-align: center }
 @media (max-width: 600px) { .thumbs span { display: none } .gnav { width: 38px; height: 38px; font-size: 22px } }
+
+/* ---------- v3: tour, map, smart search, save, cost, commute, visit picker ---------- */
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+.linkb { border: 0; background: none; color: var(--blue); cursor: pointer; text-decoration: underline; padding: 4px }
+
+/* smart search */
+.ask { position: relative; display: flex; gap: 8px; align-items: center; margin: 18px 0 8px; padding: 6px 6px 6px 44px; border-radius: 16px; background: rgb(255 255 255 / .1); border: 1px solid rgb(255 255 255 / .22); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 0 0 0 rgb(60 194 174 / 0); transition: box-shadow .3s, border-color .3s }
+.ask:focus-within { border-color: #3cc2ae; box-shadow: 0 0 0 4px rgb(60 194 174 / .25), 0 10px 30px rgb(0 0 0 / .25) }
+.ask input { flex: 1; border: 0; background: transparent; color: #fff; font-size: 17px; min-height: 46px; padding: 0 }
+.ask input::placeholder { color: #b8c7dc }
+.ask input:focus-visible { outline: none }
+.ask .btn { flex: none; min-height: 46px }
+.spark { position: absolute; left: 16px; top: 50%; translate: 0 -50%; color: var(--amber); font-size: 20px; animation: spark 2.4s ease-in-out infinite }
+.askx { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none }
+.askx button { flex: none; border: 1px solid rgb(255 255 255 / .2); background: rgb(255 255 255 / .06); color: #d6e0ef; border-radius: 999px; padding: 5px 12px; font-size: 13.5px; cursor: pointer; transition: background .2s, transform .15s }
+.askx button:hover { background: rgb(255 255 255 / .16); transform: translateY(-1px) }
+.understood { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; padding: 10px 14px; border-radius: 14px; background: linear-gradient(90deg, var(--teal-bg), transparent); animation: pop .4s both }
+.understood > span { color: var(--teal); font-weight: 700 }
+.understood b { padding: 2px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 600; font-size: 14px }
+@keyframes spark { 50% { transform: rotate(180deg) scale(1.25); opacity: .7 } }
+
+/* toolbar: filters, sort, list/map switch */
+.toolbar { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 16px }
+.toolbar .filters { margin: 0 }
+.sortl select { min-height: 40px; border-radius: 999px; padding: 4px 14px; font-size: 15px; width: auto }
+.seg { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--line); gap: 2px }
+.seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 9px; cursor: pointer; font-weight: 600; font-size: 14px; color: var(--soft); min-height: 36px; transition: background .2s, color .2s, box-shadow .2s }
+.seg button[aria-pressed=true] { background: var(--card); color: var(--ink); box-shadow: 0 2px 8px rgb(19 35 63 / .14) }
+.seg.wide { display: flex; margin-bottom: 12px } .seg.wide button { flex: 1 }
+.heartt.on { background: #d6455d; border-color: #d6455d; color: #fff }
+
+/* card: link + save button */
+.lst > .lk { display: flex; flex-direction: column; flex: 1; color: inherit; text-decoration: none; border-radius: inherit }
+.lst > .lk:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px }
+.ph b { color: #ffd56b }
+.fav { position: absolute; top: 10px; right: 10px; z-index: 3; width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; background: rgb(255 255 255 / .9); box-shadow: 0 4px 12px rgb(0 0 0 / .22); transition: transform .2s }
+.fav svg { width: 21px; height: 21px; fill: transparent; stroke: #d6455d; stroke-width: 2; transition: fill .2s }
+.fav:hover { transform: scale(1.1) }
+.fav.on svg { fill: #d6455d }
+.fav.pop { animation: heart .5s cubic-bezier(.2,.9,.3,1.4) }
+.fav.pop::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid #d6455d; animation: ring .6s ease-out forwards }
+@keyframes heart { 30% { transform: scale(1.35) } 60% { transform: scale(.92) } }
+@keyframes ring { from { opacity: 1; transform: scale(.6) } to { opacity: 0; transform: scale(1.5) } }
+.lst.hi { border-color: var(--teal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 35%, transparent), var(--shadow) }
+
+/* map view */
+.mapview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start }
+.mlist { display: flex; flex-direction: column; gap: 14px; max-height: 76vh; overflow-y: auto; padding: 4px 6px 4px 2px; scroll-snap-type: y proximity }
+.mlist .lst { flex: none; flex-direction: row; scroll-snap-align: start }
+.mlist .lst > .lk { flex-direction: row }
+.mlist .lst .pic { width: 40%; flex: none; aspect-ratio: auto; min-height: 150px }
+.mlist .lst .body { padding: 12px 14px }
+.mlist .lst .price { font-size: 19px }
+.mapbox { position: sticky; top: 130px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: var(--card); height: 76vh; min-height: 420px }
+.dmap { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none }
+.dmap:active { cursor: grabbing }
+.dmap .land { fill: light-dark(#eef3f1, #12233a) }
+.dmap .water { fill: light-dark(#cfe3f3, #173a5c) }
+.dmap .park { fill: light-dark(#dfe8d6, #1d3a2e) }
+.dmap .road { fill: none; stroke: light-dark(#fff, #2a4265); stroke-width: 3.5; stroke-linecap: round }
+.dmap .road.main { stroke-width: 6 }
+.dmap .metro { fill: none; stroke: #e94e77; stroke-width: 2.5; stroke-dasharray: 7 5; stroke-linecap: round; opacity: .75; animation: metro 3s linear infinite }
+@keyframes metro { to { stroke-dashoffset: -24 } }
+.dmap .ml { font-size: 9px; fill: var(--soft); text-anchor: middle } .dmap .mt { fill: #e94e77; font-weight: 600 }
+.dmap .al { font-size: 13px; font-weight: 700; fill: light-dark(#2d4767, #a9c0dc); text-anchor: middle; paint-order: stroke; stroke: light-dark(#eef3f1, #12233a); stroke-width: 3 }
+.pin { cursor: pointer; transition: transform .2s }
+.pin rect { fill: #13233f; stroke: #fff; stroke-width: 1.5; transition: fill .2s }
+.pin path { fill: #13233f }
+.pin.v rect, .pin.v path { fill: var(--teal) }
+.pin text { fill: #fff; font-size: 11px; font-weight: 700; text-anchor: middle }
+.pin.sv rect { stroke: #ff8fa3; stroke-width: 2.5 }
+.pin:hover rect, .pin.on rect, .pin:focus-visible rect, .pin:hover path, .pin.on path { fill: var(--amber) }
+.pin:hover text, .pin.on text { fill: #3b2a05 }
+.pin:focus-visible { outline: none }
+.dmap .pin { animation: pinIn .5s cubic-bezier(.2,.9,.3,1.3) both }
+@keyframes pinIn { from { opacity: 0 } }
+.mz { position: absolute; right: 12px; top: 12px; display: grid; gap: 6px }
+.mz button { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 20px; cursor: pointer; box-shadow: var(--shadow) }
+.mleg { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; padding: 6px 12px; border-radius: 12px; background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(6px) }
+.mleg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #13233f; margin-right: 5px; vertical-align: -1px } .mleg i.lv { background: var(--teal) }
+.mpop { position: absolute; left: 12px; right: 64px; bottom: 56px; max-width: 380px; border-radius: 16px; background: var(--card); box-shadow: 0 18px 40px rgb(0 0 0 / .25); overflow: hidden; animation: pop .3s both }
+.mpop a { display: grid; grid-template-columns: 120px 1fr; gap: 12px; color: inherit; text-decoration: none; padding-right: 30px }
+.mpop img, .mpop svg { width: 120px; height: 100%; min-height: 96px; object-fit: cover; display: block }
+.mpop a > div { padding: 10px 0; font-size: 14px; line-height: 1.45 }
+.mpop b { font-size: 18px }
+.mx { position: absolute; top: 6px; right: 6px; border: 0; background: none; font-size: 16px; cursor: pointer; color: var(--soft); width: 30px; height: 30px }
+
+/* listing page: media tabs, tour button, floor plan */
+.mtabs { display: flex; gap: 8px; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none }
+.mtabs button { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 14px; font-weight: 600; cursor: pointer; font-size: 14.5px; transition: background .2s, color .2s }
+.mtabs button[aria-selected=true] { background: var(--ink); color: var(--bg); border-color: var(--ink) }
+.mtabs .tourb { background: linear-gradient(135deg, #1b8f80, #2566ae); color: #fff; border-color: transparent; box-shadow: 0 6px 18px rgb(22 122 110 / .35) }
+.tourcta { position: absolute; right: 14px; bottom: 14px; z-index: 3; display: flex; align-items: center; gap: 10px; border: 0; cursor: pointer; padding: 8px 16px 8px 8px; border-radius: 999px; color: #fff; text-align: left; background: rgb(10 20 40 / .55); backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%); box-shadow: 0 10px 30px rgb(0 0 0 / .35); transition: transform .2s }
+.tourcta:hover { transform: translateY(-2px) scale(1.03) }
+.tourcta b { display: block; font-size: 15px } .tourcta small { display: block; font-size: 12px; opacity: .8 }
+.orb { position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; font-weight: 700; font-size: 13px; background: radial-gradient(circle at 35% 30%, #5fe0cc, #167a6e 70%) }
+.orb::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px dashed rgb(255 255 255 / .7); animation: spin 6s linear infinite }
+.orb::after { content: ''; position: absolute; inset: 0; border-radius: 50%; animation: ping 2s infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+.titler { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start }
+.acts { flex: none } .acts .fav { position: static }
+.iconb { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; cursor: pointer; transition: transform .2s }
+.iconb:hover { transform: scale(1.08) } .iconb svg { width: 19px; height: 19px }
+.fplanw { border-radius: var(--r); border: 1px solid var(--line); background: var(--card); padding: 16px; animation: fadein .3s both }
+.fplanw p { margin: 8px 0 0 }
+.fplan { display: block; width: 100%; height: auto; max-height: 440px }
+.fplan .out { fill: none; stroke: var(--ink); stroke-width: 2.5 }
+.fplan .pr { cursor: pointer }
+.fplan .pr rect { fill: light-dark(#f4f7fb, #1a2b45); stroke: var(--ink); stroke-width: 1.4; transition: fill .2s }
+.fplan .pr:hover rect, .fplan .pr:focus-visible rect { fill: var(--teal-bg); stroke: var(--teal) }
+.fplan .pr:focus-visible { outline: none }
+.fplan text { font-size: 7.5px; font-weight: 700; fill: var(--ink); text-anchor: middle; pointer-events: none }
+.fplan text.sz { font-size: 5.5px; font-weight: 400; fill: var(--soft) }
+.fplan .door { stroke: var(--amber); stroke-width: 3 }
+
+/* cost + nearby */
+.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 16px; margin-top: 16px }
+.costg { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; align-items: center }
+.donut { position: relative; width: 150px; aspect-ratio: 1 }
+.donut svg { width: 100%; height: 100%; transform: rotate(-90deg) scaleY(-1) }
+.donut circle { fill: none; stroke-width: 5.5; transition: stroke-dasharray .6s cubic-bezier(.2,.7,.2,1), stroke-dashoffset .6s cubic-bezier(.2,.7,.2,1) }
+.donut .trackc { stroke: var(--line) }
+.donut > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.2 }
+.donut small { color: var(--soft); font-size: 12px } .donut b { font-size: 19px }
+.clegend { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px }
+.clegend li { display: flex; align-items: center; gap: 8px } .clegend li b { margin-left: auto; font-variant-numeric: tabular-nums }
+.clegend i { width: 10px; height: 10px; border-radius: 3px; flex: none }
+.movein { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; margin: 14px 0; padding: 12px 14px; border-radius: 12px; background: var(--warn-bg) }
+.movein b { font-size: 20px } .movein small { grid-column: 1 / -1; color: var(--soft) }
+.afford label { font-weight: 500 }
+.meter { position: relative; height: 10px; border-radius: 5px; background: var(--line); margin: 4px 0 6px }
+.meter i { display: block; height: 100%; border-radius: 5px; transition: width .4s, background .4s }
+.meter i.ok { background: var(--teal) } .meter i.mid { background: var(--amber) } .meter i.hi { background: var(--red) }
+.meter span { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--soft); opacity: .6 }
+.afford p { margin: 0 0 10px }
+.nearg { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 8px }
+.nearg > div { display: grid; grid-template-columns: 30px 1fr; align-items: center; padding: 8px 10px; border-radius: 12px; background: var(--bg); font-size: 14px; transition: transform .2s }
+.nearg > div:hover { transform: translateY(-2px) }
+.nearg .ni { grid-row: span 2; font-size: 20px } .nearg b { font-weight: 600; color: var(--teal); font-size: 13px }
+.cmr { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) 6.5em; gap: 10px; align-items: center; font-size: 14px; padding: 4px 0 }
+.cmr i { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden }
+.cmr i b { display: block; height: 100%; border-radius: 5px; background: var(--blue); animation: grow .7s cubic-bezier(.2,.7,.2,1) both }
+.cmr.best i b { background: var(--teal) } .cmr.best span:last-child { color: var(--teal); font-weight: 700 }
+.cmr span:last-child { text-align: right; white-space: nowrap }
+
+/* side card: price, visit picker */
+.pricebig { font-size: 30px; font-weight: 700; margin-bottom: 10px } .pricebig small { font-size: 15px; font-weight: 400; color: var(--soft) }
+.or { display: flex; align-items: center; gap: 10px; color: var(--soft); font-size: 13px; margin: 16px 0 10px }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line) }
+.sched h3 { margin-bottom: 10px }
+.hscroll { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; padding: 4px 2px 10px; cursor: grab }
+.hscroll.dragging { cursor: grabbing; scroll-snap-type: none } .hscroll.dragging * { pointer-events: none }
+.days button { flex: none; scroll-snap-align: start; display: grid; justify-items: center; width: 58px; padding: 6px 0; border-radius: 14px; border: 1px solid var(--line); background: var(--card); cursor: pointer; line-height: 1.2; transition: transform .15s, background .2s, border-color .2s }
+.days button b { font-size: 20px } .days button small { font-size: 11.5px; color: var(--soft) }
+.days button:hover { transform: translateY(-2px); border-color: var(--teal) }
+.days button[aria-pressed=true] { background: var(--teal); border-color: var(--teal); color: #fff } .days button[aria-pressed=true] small { color: #d9f5ef }
+.slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px }
+.slots:empty { display: none }
+.slots button { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px; cursor: pointer; font-weight: 600; font-size: 14px; animation: pop .3s both; transition: background .2s }
+.slots button:nth-child(2) { animation-delay: .04s } .slots button:nth-child(3) { animation-delay: .08s } .slots button:nth-child(4) { animation-delay: .12s }
+.slots button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink) }
+.slots button:disabled { opacity: .45; cursor: not-allowed; text-decoration: line-through } .slots small { display: block; font-weight: 400; font-size: 11px }
+.simil .lst { flex: 0 0 min(300px, 80vw); scroll-snap-align: start }
+.mbar { display: none }
+
+/* 360° tour overlay */
+html.touring { overflow: hidden }
+.tour { position: fixed; inset: 0; z-index: 60; background: #05080f; color: #fff; opacity: 0; transform: scale(1.04); transition: opacity .25s, transform .35s cubic-bezier(.2,.7,.2,1) }
+.tour.in { opacity: 1; transform: none }
+.tstage { position: absolute; inset: 0; touch-action: none; cursor: grab; outline: none }
+.tstage:active { cursor: grabbing }
+.tstage canvas { display: block; width: 100%; height: 100% }
+.tstage.flat { background-repeat: repeat-x; transition: opacity .25s } .tstage.fade { opacity: 0 }
+.tour::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(rgb(0 0 0 / .55), transparent 18%, transparent 72%, rgb(0 0 0 / .6)) }
+.ttop { position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; gap: 12px; padding: 14px max(2vw, 14px); align-items: flex-start }
+.ttop b { display: block; font-size: 18px } .ttop span { font-size: 14px; opacity: .8 }
+.tbtns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end }
+.tbtns button, .tchips button { border: 1px solid rgb(255 255 255 / .25); background: rgb(255 255 255 / .1); color: #fff; border-radius: 999px; padding: 8px 14px; min-height: 40px; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-weight: 600; transition: background .2s }
+.tbtns button:hover, .tchips button:hover { background: rgb(255 255 255 / .22) }
+.tbtns button.on, .tchips button.on { background: #fff; color: #13233f }
+.troom { position: absolute; z-index: 2; left: 50%; top: 74px; translate: -50% 0; display: flex; gap: 8px; align-items: center; padding: 6px 16px; border-radius: 999px; background: rgb(0 0 0 / .45); font-size: 17px; backdrop-filter: blur(6px) }
+.tdot { width: 9px; height: 9px; border-radius: 50%; background: #3cc2ae; animation: ping 1.8s infinite }
+.thint { position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; padding: 12px 20px; border-radius: 16px; background: rgb(0 0 0 / .55); font-size: 16px; text-align: center; pointer-events: none; transition: opacity .5s; animation: hintb 2s ease-in-out infinite }
+.thint.gone { opacity: 0 }
+@keyframes hintb { 50% { translate: -50% calc(-50% - 6px) } }
+.tmap { position: absolute; z-index: 2; left: max(2vw, 14px); bottom: 70px; width: min(240px, 42vw); padding: 8px; border-radius: 16px; background: rgb(8 14 26 / .6); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgb(255 255 255 / .15) }
+.tplan { display: block; width: 100% }
+.tplan .pr { cursor: pointer } .tplan .pr rect { fill: rgb(255 255 255 / .08); stroke: rgb(255 255 255 / .4); transition: fill .2s }
+.tplan .pr:hover rect { fill: rgb(255 255 255 / .2) } .tplan .pr.on rect { fill: rgb(60 194 174 / .35); stroke: #3cc2ae }
+.tplan text { font-size: 9px; fill: #fff; pointer-events: none }
+.tplan .pr:focus-visible { outline: none } .tplan .pr:focus-visible rect { stroke: var(--amber); stroke-width: 2 }
+.tchips { position: absolute; z-index: 2; left: 0; right: 0; bottom: 14px; display: flex; gap: 8px; overflow-x: auto; padding: 0 14px; scrollbar-width: none }
+.tchips button { flex: none }
+.tnote { position: absolute; z-index: 2; right: max(2vw, 14px); bottom: 70px; font-size: 12px; opacity: .7; max-width: 260px; text-align: right }
+.tdots { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden }
+.tdoor { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; margin: -22px 0 0 -22px; border: 0; padding: 0; background: none; color: #fff; cursor: pointer; transition: opacity .3s }
+.tdoor i { position: relative; width: 44px; height: 44px; border-radius: 50%; background: rgb(255 255 255 / .25); border: 3px solid #fff; box-shadow: 0 4px 16px rgb(0 0 0 / .4); backdrop-filter: blur(4px) }
+.tdoor i::after { content: ''; position: absolute; inset: 10px; border-radius: 50%; background: #fff; animation: doorp 1.6s ease-in-out infinite }
+.tdoor span { padding: 4px 12px; border-radius: 999px; background: rgb(0 0 0 / .6); font-weight: 600; white-space: nowrap; font-size: 14px }
+.tdoor:hover i { background: rgb(60 194 174 / .6) }
+@keyframes doorp { 50% { transform: scale(.6); opacity: .6 } }
+
+/* touch ripple */
+.btn .rip, .toggle .rip { position: absolute; border-radius: 50%; pointer-events: none; background: currentColor; opacity: .25; transform: scale(0); animation: rip .55s ease-out forwards }
+.toggle { position: relative; overflow: hidden }
+@keyframes rip { to { transform: scale(2.6); opacity: 0 } }
+
+@media (max-width: 900px) {
+  .mapview { grid-template-columns: minmax(0, 1fr) }
+  .mapbox { position: relative; top: 0; order: -1; height: 58vh; min-height: 340px }
+  .mlist { max-height: none; overflow: visible }
+  .mbar { display: flex; position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; gap: 8px; align-items: center; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgb(0 0 0 / .1); animation: up .4s both }
+  .mbar > div { margin-right: auto; line-height: 1.2 } .mbar b { font-size: 19px; display: block } .mbar small { color: var(--soft) }
+  .tnote { display: none } .tmap { bottom: 66px } .troom { top: 120px }
+  .ttop span { display: none }
+  body:has(.mbar) .foot { padding-bottom: 90px }
+}
+@keyframes up { from { transform: translateY(100%) } }
+@media (max-width: 600px) {
+  .ask { padding-left: 36px } .spark { left: 12px } .ask .btn { padding: 0 12px }
+  .mlist .lst .pic { width: 36%; min-height: 130px } .mlist .facts { display: none }
+  .costg { grid-template-columns: minmax(0, 1fr); justify-items: center } .costg > div:last-child { width: 100% }
+  .cmr { grid-template-columns: 6.5em minmax(0, 1fr) 6em; font-size: 13px }
+  .tbtns [data-t=fs] { display: none }
+  .tdoor span { display: none }
+}
+.mlist .fav { right: auto; left: calc(40% - 50px) }
+.pin:focus { outline: none }
+@media (max-width: 600px) { .mlist .fav { left: calc(36% - 50px) } }
+.tchips > :first-child { margin-left: auto } .tchips > :last-child { margin-right: auto }

@@ -119,26 +119,133 @@ function toast(t) {
 }
 
 /* ---------- tenant ---------- */
-let filt = { area: '', maxRent: '', beds: '', type: '', fac: [] };
+let filt = { area: '', maxRent: '', beds: '', type: '', fac: [], furnished: false, savedOnly: false };
+let ui = { view: 'list', sort: 'match', ask: '' };
+const hasTour = l => !!PHOTO[l.id];
+const isSaved = id => st.saved.includes(id);
+const heart = id => `<button type="button" class="fav ${isSaved(id) ? 'on' : ''}" data-fav="${id}" aria-pressed="${isSaved(id)}" aria-label="${isSaved(id) ? 'সংরক্ষণ থেকে সরান' : 'সংরক্ষণ করুন'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.6 4.5c2.1 0 3.7 1.2 5.4 3.2 1.7-2 3.3-3.2 5.4-3.2 3.6 0 5.7 3.8 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg></button>`;
+function toggleSave(id, btn) {
+  st.saved = isSaved(id) ? st.saved.filter(x => x !== id) : st.saved.concat(id); save();
+  const on = isSaved(id);
+  document.querySelectorAll(`[data-fav="${id}"]`).forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); if (on) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } });
+  if (navigator.vibrate) navigator.vibrate(on ? 18 : 8);
+  toast(on ? '♥ সংরক্ষণ করা হয়েছে। "আমার আবেদন ও profile"-এ পাবেন' : 'সংরক্ষণ থেকে সরানো হয়েছে');
+  renderSub();
+}
+function wireFav(root) { root.querySelectorAll('[data-fav]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); toggleSave(b.dataset.fav, b); }); }
 function card(l) {
   const L = landlord(l.landlord);
-  return `<a class="card lst" href="#listing-${l.id}">
-    <div class="pic">${PHOTO[l.id] ? photo(PHOTO[l.id], l.building + ' ভবন') + `<span class="ph">${bn(photos(l).length)}টি ছবি</span>` : house(l, 'c')}${chip(STATUS_CHIP[l.status], STATUS_BN[l.status])}</div>
+  return `<div class="card lst" data-id="${l.id}"><a class="lk" href="#listing-${l.id}">
+    <div class="pic">${PHOTO[l.id] ? photo(PHOTO[l.id], l.building + ' ভবন') + `<span class="ph">${bn(photos(l).length)}টি ছবি${hasTour(l) ? ' · <b>360°</b>' : ''}</span>` : house(l, 'c')}${chip(STATUS_CHIP[l.status], STATUS_BN[l.status])}</div>
     <div class="body">
       <div class="row" style="justify-content:space-between"><span class="price">${money(l.rent)} <small>/ মাস</small></span>${L.verified ? chip('v', '✓ যাচাইকৃত') : ''}</div>
       <b>${esc(l.building)}, ${esc(S.areaBn[l.area] || l.area)}</b>
       <span class="muted small">${esc(l.road)}${l.block ? ', ' + esc(l.block) : ''}</span>
       <div class="facts"><span>${bn(l.beds)} বেড</span><span>${bn(l.baths)} বাথ</span><span>${bn(l.size)} sft</span><span>${TYPE_BN[l.type]}</span></div>
       <div class="small">বাড়িওয়ালা: ${esc(L.name)} ${L.rating.overall ? `· <span class="stars">★</span> ${bn(L.rating.overall.toFixed(1))}` : ''}</div>
-    </div></a>`;
+    </div></a>${heart(l.id)}</div>`;
 }
+const SORTS = { match: 'সবচেয়ে মানানসই', low: 'কম ভাড়া আগে', high: 'বেশি ভাড়া আগে', rating: 'বাড়িওয়ালার rating', size: 'বড় বাসা আগে' };
 function results() {
-  return listings().filter(l => l.status !== 'Under Review' && l.status !== 'Rented')
+  const r = listings().filter(l => l.status !== 'Under Review' && l.status !== 'Rented')
     .filter(l => !filt.area || l.area === filt.area)
+    .filter(l => !(filt.areas && filt.areas.length) || filt.areas.includes(l.area))
     .filter(l => !filt.maxRent || l.rent <= +filt.maxRent)
     .filter(l => !filt.beds || l.beds >= +filt.beds)
     .filter(l => !filt.type || l.type === filt.type || l.type === 'Both')
+    .filter(l => !filt.furnished || l.furnished)
+    .filter(l => !filt.savedOnly || isSaved(l.id))
     .filter(l => filt.fac.every(f => l.facilities.includes(f)));
+  const rate = l => landlord(l.landlord).rating.overall || 0;
+  const score = l => (landlord(l.landlord).verified ? 2 : 0) + (l.status === 'Available' ? 1 : 0) + rate(l) / 5;
+  const by = { match: (a, b) => score(b) - score(a), low: (a, b) => a.rent - b.rent, high: (a, b) => b.rent - a.rent, rating: (a, b) => rate(b) - rate(a), size: (a, b) => b.size - a.size }[ui.sort];
+  return r.sort(by);
+}
+
+/* ---------- smart search: plain Bangla or English in, filters out ---------- */
+const ASK_EX = ['উত্তরায় ৩ বেড ৩০ হাজারের মধ্যে', 'ধানমন্ডিতে পরিবারের জন্য, লিফট আর পার্কিং লাগবে', 'bachelor flat in Mirpur under 20k', 'গুলশান বা বনানীতে ফার্নিশড বাসা'];
+const AREA_WORDS = { Dhanmondi: ['ধানমন্ডি', 'dhanmondi'], Mohammadpur: ['মোহাম্মদপুর', 'mohammadpur'], Uttara: ['উত্তরা', 'uttara'], Mirpur: ['মিরপুর', 'mirpur'], Banani: ['বনানী', 'banani'], Gulshan: ['গুলশান', 'gulshan'], Badda: ['বাড্ডা', 'badda'] };
+const FAC_WORDS = { lift: ['লিফট', 'lift', 'elevator'], parking: ['পার্কিং', 'parking', 'গাড়ি', 'garage'], generator: ['জেনারেটর', 'generator'], security: ['সিকিউরিটি', 'security', 'গার্ড', 'নিরাপত্তা'], gas: ['গ্যাস', 'gas'], cctv: ['cctv', 'সিসিটিভি'], rooftop: ['ছাদ', 'rooftop', 'roof'] };
+function parseAsk(q) {
+  const t = q.toLowerCase().replace(/[০-৯]/g, d => BN.indexOf(d)), f = { area: '', maxRent: '', beds: '', type: '', fac: [], furnished: false, savedOnly: false }, got = [];
+  const areas = Object.entries(AREA_WORDS).filter(([, w]) => w.some(x => t.includes(x))).map(([a]) => a);
+  if (areas.length) { f.area = areas.length === 1 ? areas[0] : ''; f.areas = areas; got.push('এলাকা: ' + areas.map(a => S.areaBn[a]).join(' / ')); }
+  const mk = t.match(/(\d+(?:\.\d+)?)\s*(?:হাজার|k(?![a-z]))/), mn = t.match(/\d{1,3}(?:,\d{3})+|\d{4,6}/);
+  const n = mk ? Math.round(+mk[1] * 1000) : mn ? +mn[0].replace(/,/g, '') : 0;
+  if (n >= 3000) { f.maxRent = String(n); got.push('ভাড়া ' + money(n) + '-এর মধ্যে'); }
+  const b = t.match(/(\d)\s*(?:টা|টি)?\s*(বেড|bed|br\b|রুম|room|বেডরুম)/);
+  if (b) { f.beds = b[1]; got.push(bn(b[1]) + '+ বেড'); }
+  if (/ব্যাচেলর|bachelor|ছাত্র|student/.test(t)) { f.type = 'Bachelor'; got.push('ব্যাচেলর'); }
+  else if (/পরিবার|family|ফ্যামিলি/.test(t)) { f.type = 'Family'; got.push('পরিবার'); }
+  Object.entries(FAC_WORDS).forEach(([k, w]) => { if (w.some(x => t.includes(x))) { f.fac.push(k); got.push(S.facilityBn[k]); } });
+  if (/ফার্নিশড|furnished|আসবাব/.test(t)) { f.furnished = true; got.push('ফার্নিশড'); }
+  return { f, got, areas };
+}
+
+/* ---------- map (drawn, no map tiles: works offline) ---------- */
+const GEO = { Dhanmondi: [23.746, 90.376], Mohammadpur: [23.766, 90.358], Uttara: [23.874, 90.398], Mirpur: [23.807, 90.368], Banani: [23.794, 90.404], Gulshan: [23.792, 90.416], Badda: [23.780, 90.426] };
+const MAPPOS = { Gulshan: [23.792, 90.421], Banani: [23.796, 90.401], Badda: [23.770, 90.433] }; // drawn a little apart so their pins do not touch
+const xy = ([lat, lng]) => [(lng - 90.32) * 3600, (23.905 - lat) * 2600];
+const MAP0 = [88, 28, 350, 430]; // opening frame: just the pilot areas
+const kTaka = n => '৳' + bn(n >= 100000 ? (n / 100000).toFixed(1) + 'লা' : Math.round(n / 1000) + 'k');
+function mapSvg(list) {
+  // flats in one area stack up in a column, so no price pin hides another
+  const n = {}, seen = {};
+  list.forEach(l => { n[l.area] = (n[l.area] || 0) + 1; });
+  const pins = list.map(l => { const i = (seen[l.area] = (seen[l.area] || 0) + 1) - 1, [x, y] = xy(MAPPOS[l.area] || GEO[l.area] || [23.78, 90.39]); return { l, x, y: y - (n[l.area] - 1) * 13 + i * 26 }; });
+  return `<svg class="dmap" viewBox="${MAP0.join(' ')}" role="img" aria-label="ঢাকার ম্যাপে বাসাগুলো">
+    <defs><pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="rgb(19 35 63 / .05)"/></pattern>
+      <radialGradient id="aglow"><stop offset="0" stop-color="rgb(22 122 110 / .22)"/><stop offset="1" stop-color="rgb(22 122 110 / 0)"/></radialGradient></defs>
+    <rect width="440" height="470" class="land"/><rect width="440" height="470" fill="url(#grid)"/>
+    <path class="water" d="M60 0 C 90 90, 50 160, 95 230 S 70 360, 120 420 S 250 470, 330 470 L0 470 L0 0 Z"/>
+    <path class="water" d="M300 330 q 18 -10 30 4 t 26 10 q -6 14 -26 8 t -30 -22z"/>
+    <path class="water" d="M330 250 q 10 -14 24 -4 q 6 18 -6 26 q -16 4 -18 -22z"/>
+    <rect x="262" y="104" width="46" height="66" rx="6" class="park"/><text x="285" y="140" class="ml">বিমানবন্দর</text>
+    <path class="road main" d="M284 30 L 286 104 M286 170 L 300 260 L 318 330 L 348 440"/>
+    <path class="road" d="M150 210 L 180 300 L 196 410 M 100 330 L 330 300 M 210 250 L 410 240"/>
+    <path class="metro" d="M286 60 L 270 170 L 180 230 L 175 280 L 255 330 L 290 400 L 352 440"/>
+    <text x="226" y="236" class="ml mt">মেট্রো রেল</text>
+    ${Object.entries(GEO).map(([a, g]) => { const [x, y] = xy(MAPPOS[a] || g); return `<circle cx="${x}" cy="${y}" r="46" fill="url(#aglow)"/><text x="${x}" y="${y + 34}" class="al">${S.areaBn[a]}</text>`; }).join('')}
+    ${pins.map(p => `<g class="pin ${landlord(p.l.landlord).verified ? 'v' : ''} ${isSaved(p.l.id) ? 'sv' : ''}" data-pin="${p.l.id}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})" tabindex="0" role="button" aria-label="${esc(p.l.building)}, ${money(p.l.rent)}">
+      <rect x="-23" y="-28" width="46" height="22" rx="11"/><path d="M-5 -6.5 L0 0 L5 -6.5z"/><text y="-12.5">${kTaka(p.l.rent)}</text></g>`).join('')}
+  </svg>`;
+}
+function wireMap(root) {
+  const box = root.querySelector('.mapbox'); if (!box) return;
+  const svg = box.querySelector('svg'), pop = box.querySelector('.mpop');
+  let vb = MAP0.slice();
+  const set = () => svg.setAttribute('viewBox', vb.map(n => n.toFixed(1)).join(' '));
+  const zoom = (k, cx = .5, cy = .5) => { const w = Math.min(440, Math.max(110, vb[2] * k)), h = w * MAP0[3] / MAP0[2]; vb = [vb[0] + (vb[2] - w) * cx, vb[1] + (vb[3] - h) * cy, w, h]; set(); };
+  box.querySelector('[data-z="in"]').onclick = () => zoom(.7);
+  box.querySelector('[data-z="out"]').onclick = () => zoom(1 / .7);
+  box.querySelector('[data-z="0"]').onclick = () => { vb = MAP0.slice(); set(); };
+  svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoom(e.deltaY < 0 ? .85 : 1 / .85, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }, { passive: false });
+  const ptrs = new Map(); let d0 = 0, moved = 0;
+  svg.addEventListener('pointerdown', e => { ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+  svg.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return;
+    const [px, py] = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d0) { zoom(d0 / d); d0 = d; } return; }
+    const s = vb[2] / svg.clientWidth; moved += Math.abs(e.clientX - px) + Math.abs(e.clientY - py);
+    if (moved > 4) { if (!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId); vb[0] -= (e.clientX - px) * s; vb[1] -= (e.clientY - py) * s; set(); }
+  });
+  const up = e => { ptrs.delete(e.pointerId); d0 = 0; };
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  const show = id => {
+    const l = listing(id), g = svg.querySelector(`[data-pin="${id}"]`);
+    svg.querySelectorAll('.pin').forEach(p => p.classList.toggle('on', p === g));
+    root.querySelectorAll('.mlist .lst').forEach(c => c.classList.toggle('hi', c.dataset.id === id));
+    pop.innerHTML = `<a href="#listing-${id}">${PHOTO[id] ? photo(PHOTO[id], l.building) : house(l, 'm')}<div><b>${money(l.rent)}</b> <small>/মাস</small><br>${esc(l.building)}, ${esc(S.areaBn[l.area])}<br><span class="muted small">${bn(l.beds)} বেড · ${bn(l.size)} sft${hasTour(l) ? ' · 360° tour' : ''}</span></div></a><button type="button" class="mx" aria-label="বন্ধ">✕</button>`;
+    pop.hidden = false; pop.querySelector('.mx').onclick = () => { pop.hidden = true; svg.querySelectorAll('.pin').forEach(p => p.classList.remove('on')); };
+  };
+  svg.querySelectorAll('.pin').forEach(p => {
+    p.addEventListener('click', () => { if (moved < 6) show(p.dataset.pin); });
+    p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(p.dataset.pin); } });
+  });
+  root.querySelectorAll('.mlist .lst').forEach(c => {
+    c.addEventListener('mouseenter', () => { const g = svg.querySelector(`[data-pin="${c.dataset.id}"]`); if (g) { g.classList.add('on'); g.parentNode.append(g); } });
+    c.addEventListener('mouseleave', () => { const g = svg.querySelector(`[data-pin="${c.dataset.id}"]`); if (g) g.classList.remove('on'); });
+  });
 }
 function viewHome() {
   const n = results(), live = listings().filter(l => l.status === 'Available' && landlord(l.landlord).verified).length;
@@ -147,10 +254,17 @@ function viewHome() {
     <div>
       <span class="live"><i></i><span><span class="count">${bn(live)}</span>টি যাচাইকৃত বাসা এখন খালি</span></span>
       <h1>বাসা খুঁজুন, যাচাই করা বাড়িওয়ালার কাছে</h1>
-      <p>প্রতিটা বাড়িওয়ালার পরিচয় যাচাই করা, আর আগের ভাড়াটিয়াদের review দেখে সিদ্ধান্ত নেওয়া যায়। ভাড়াটিয়াও একবার যাচাই হলে সেই profile দিয়ে যেকোনো বাসায় আবেদন করতে পারেন।</p>
+      <p>প্রতিটা বাড়িওয়ালার পরিচয় যাচাই করা, আর আগের ভাড়াটিয়াদের review দেখে সিদ্ধান্ত নেওয়া যায়। ঘরে বসেই 360° tour দিয়ে বাসার ভেতরটা ঘুরে দেখুন।</p>
+      <form class="ask" id="askf" role="search">
+        <span class="spark" aria-hidden="true">✦</span>
+        <label class="vh" for="ask">নিজের ভাষায় লিখুন কেমন বাসা চান</label>
+        <input id="ask" autocomplete="off" value="${esc(ui.ask)}" placeholder="${ASK_EX[0]}">
+        <button class="btn pri" type="submit">Smart খোঁজ</button>
+      </form>
+      <div class="askx">${ASK_EX.map(x => `<button type="button" data-ask="${esc(x)}">${esc(x)}</button>`).join('')}</div>
       <form class="search" id="sf">
         <div><label for="fa">এলাকা</label><select id="fa"><option value="">সব এলাকা</option>${S.areas.map(a => `<option value="${a}" ${filt.area === a ? 'selected' : ''}>${S.areaBn[a]}</option>`).join('')}</select></div>
-        <div><label for="fr">সর্বোচ্চ ভাড়া</label><select id="fr"><option value="">যেকোনো</option>${[15000, 20000, 30000, 50000, 90000].map(v => `<option value="${v}" ${+filt.maxRent === v ? 'selected' : ''}>${money(v)}</option>`).join('')}</select></div>
+        <div><label for="fr">সর্বোচ্চ ভাড়া</label><select id="fr"><option value="">যেকোনো</option>${[...new Set([15000, 20000, 30000, 50000, 90000].concat(filt.maxRent ? [+filt.maxRent] : []))].sort((a, b) => a - b).map(v => `<option value="${v}" ${+filt.maxRent === v ? 'selected' : ''}>${money(v)}</option>`).join('')}</select></div>
         <div><label for="fb">বেডরুম</label><select id="fb"><option value="">যেকোনো</option>${[1, 2, 3, 4].map(v => `<option value="${v}" ${+filt.beds === v ? 'selected' : ''}>${bn(v)}+</option>`).join('')}</select></div>
         <div><label for="ft">কার জন্য</label><select id="ft"><option value="">সবার</option><option value="Family" ${filt.type === 'Family' ? 'selected' : ''}>পরিবার</option><option value="Bachelor" ${filt.type === 'Bachelor' ? 'selected' : ''}>ব্যাচেলর</option></select></div>
         <button class="btn pri" type="submit">খুঁজুন</button>
@@ -163,16 +277,174 @@ function viewHome() {
       <div class="float f3"><b>চুক্তি সই হয়েছে</b><span>দুই পক্ষই OTP দিয়ে</span></div>
     </div>
   </div></div>
-  <section class="band"><div class="wrap">
+  <section class="band" id="res"><div class="wrap">
     <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0"><span class="count">${bn(n.length)}</span>টি বাসা পাওয়া গেছে</h2><span class="muted small">Pilot এলাকা: ${S.areas.map(a => S.areaBn[a]).join(', ')}</span></div>
-    <div class="filters">${Object.entries(S.facilityBn).slice(0, 5).map(([k, v]) => `<button class="toggle ${filt.fac.includes(k) ? 'on' : ''}" data-fac="${k}" aria-pressed="${filt.fac.includes(k)}">${v}</button>`).join('')}</div>
-    ${n.length ? `<div class="cards">${n.map(card).join('')}</div>` : `<div class="card empty">এই filter-এ কোনো বাসা নেই। Filter কমিয়ে দেখুন।</div>`}
+    ${ui.got && ui.got.length ? `<div class="understood"><span>✦ বুঝেছি:</span>${ui.got.map(g => `<b>${esc(g)}</b>`).join('')}<button type="button" class="linkb" id="clr">সব filter মুছুন</button></div>` : ''}
+    <div class="toolbar">
+      <div class="filters">${Object.entries(S.facilityBn).slice(0, 5).map(([k, v]) => `<button class="toggle ${filt.fac.includes(k) ? 'on' : ''}" data-fac="${k}" aria-pressed="${filt.fac.includes(k)}">${v}</button>`).join('')}
+        <button class="toggle ${filt.furnished ? 'on' : ''}" id="tfur" aria-pressed="${filt.furnished}">ফার্নিশড</button>
+        <button class="toggle heartt ${filt.savedOnly ? 'on' : ''}" id="tsav" aria-pressed="${filt.savedOnly}">♥ সংরক্ষিত${st.saved.length ? ` (${bn(st.saved.length)})` : ''}</button></div>
+      <div class="row">
+        <label class="sortl"><span class="vh">সাজান</span><select id="sort">${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${ui.sort === k ? 'selected' : ''}>↕ ${v}</option>`).join('')}</select></label>
+        <div class="seg" role="group" aria-label="দেখার ধরন"><button type="button" data-view="list" aria-pressed="${ui.view === 'list'}">▦ তালিকা</button><button type="button" data-view="map" aria-pressed="${ui.view === 'map'}">⌖ ম্যাপ</button></div>
+      </div>
+    </div>
+    ${!n.length ? `<div class="card empty">এই filter-এ কোনো বাসা নেই। Filter কমিয়ে দেখুন।</div>`
+      : ui.view === 'map' ? `<div class="mapview"><div class="mlist">${n.map(card).join('')}</div>
+        <div class="mapbox">${mapSvg(n)}<div class="mz"><button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="0" aria-label="পুরো ঢাকা">⤢</button></div>
+          <div class="mpop" hidden></div><div class="mleg"><span><i class="lv"></i>যাচাইকৃত বাড়িওয়ালা</span><span><i></i>যাচাই বাকি</span><span class="muted">টেনে সরান · scroll/pinch করে zoom</span></div></div></div>`
+      : `<div class="cards">${n.map(card).join('')}</div>`}
   </div></section>`;
   const f = app.querySelector('#sf');
-  const read = () => { filt.area = f.fa.value; filt.maxRent = f.fr.value; filt.beds = f.fb.value; filt.type = f.ft.value; };
-  f.addEventListener('submit', e => { e.preventDefault(); read(); viewHome(); app.querySelector('.band').scrollIntoView({ behavior: 'smooth' }); });
+  const read = () => { filt.area = f.fa.value; filt.areas = []; filt.maxRent = f.fr.value; filt.beds = f.fb.value; filt.type = f.ft.value; ui.got = null; };
+  const toRes = () => app.querySelector('#res').scrollIntoView({ behavior: 'smooth' });
+  f.addEventListener('submit', e => { e.preventDefault(); read(); viewHome(); toRes(); });
   f.addEventListener('change', () => { read(); viewHome(); });
   app.querySelectorAll('[data-fac]').forEach(b => b.onclick = () => { const k = b.dataset.fac; filt.fac = filt.fac.includes(k) ? filt.fac.filter(x => x !== k) : filt.fac.concat(k); viewHome(); });
+  app.querySelector('#tfur').onclick = () => { filt.furnished = !filt.furnished; viewHome(); };
+  app.querySelector('#tsav').onclick = () => { filt.savedOnly = !filt.savedOnly; viewHome(); };
+  app.querySelector('#sort').onchange = e => { ui.sort = e.target.value; viewHome(); };
+  app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { ui.view = b.dataset.view; viewHome(); toRes(); });
+  const clr = app.querySelector('#clr');
+  if (clr) clr.onclick = () => { filt = { area: '', maxRent: '', beds: '', type: '', fac: [], furnished: false, savedOnly: false }; ui.ask = ''; ui.got = null; viewHome(); };
+  const ask = app.querySelector('#ask'), runAsk = q => {
+    ui.ask = q; const p = parseAsk(q);
+    if (!p.got.length) { toast('বুঝতে পারিনি। এলাকা, বাজেট বা বেডরুমের কথা লিখে দেখুন'); return; }
+    filt = p.f; ui.got = p.got; ui.view = p.areas.length > 1 ? 'map' : ui.view;
+    viewHome(); toRes();
+  };
+  app.querySelector('#askf').onsubmit = e => { e.preventDefault(); runAsk(ask.value.trim()); };
+  app.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => { ask.value = b.dataset.ask; runAsk(b.dataset.ask); });
+  // placeholder types out the examples, one after another
+  if (!ui.ask && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let i = 0, c = 0, dir = 1;
+    const tick = () => {
+      if (!ask.isConnected) return;
+      if (document.activeElement !== ask && !ask.value) {
+        const s = ASK_EX[i]; c += dir; ask.placeholder = s.slice(0, c) + (dir > 0 ? '▍' : '');
+        if (c >= s.length) { dir = -1; return setTimeout(tick, 1600); }
+        if (c <= 0) { dir = 1; i = (i + 1) % ASK_EX.length; }
+      }
+      setTimeout(tick, dir > 0 ? 55 : 18);
+    };
+    setTimeout(tick, 900);
+  }
+  wireFav(app); wireMap(app);
+}
+
+/* ---------- listing page helpers ---------- */
+const seeded = s => { let r = [...s].reduce((a, c) => a * 31 + c.charCodeAt(0), 11) % 233280; return () => (r = (r * 9301 + 49297) % 233280) / 233280; };
+const mins = m => m >= 60 ? `${bn(Math.floor(m / 60))} ঘ. ${bn(Math.round(m % 60))} মি.` : `${bn(Math.round(m))} মিনিট`;
+const PLAN_SHARE = { liv: .3, bed: .26, kit: .18, din: .16, bath: .1 };
+function floorPlan(l) {
+  const T = window.AsthaTour; if (!T) return '';
+  return `<div class="fplanw"><svg viewBox="0 0 200 140" class="fplan" role="img" aria-label="Floor plan, ঘরে চাপ দিলে 360° tour খুলবে">
+    <rect x="2" y="4" width="196" height="132" rx="6" class="out"/>
+    ${T.order.map(k => { const [x, y, w, h] = T.rooms[k].plan; return `<g class="pr" data-tour="${k}" tabindex="0" role="button" aria-label="${T.rooms[k].name}, 360° tour"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3"/>
+      <text x="${x + w / 2}" y="${y + h / 2 - 2}">${T.rooms[k].name.split(' ')[0]}</text><text x="${x + w / 2}" y="${y + h / 2 + 9}" class="sz">${bn(Math.round(l.size * PLAN_SHARE[k] / 10) * 10)} sft</text></g>`; }).join('')}
+    <path d="M100 134 h18" class="door"/><text x="109" y="131" class="sz">প্রবেশ</text>
+  </svg><p class="small muted">নমুনা layout · মোট ${bn(l.size)} sft · যেকোনো ঘরে চাপ দিলে সেই ঘরের 360° tour খুলবে</p></div>`;
+}
+const COST_COL = ['#167a6e', '#2f6fb2', '#e8b03f', '#d0623f', '#8a63c9', '#4bb3a5'];
+function costCard(l) {
+  return `<div class="card cost" id="cost"><h3>মাসিক খরচ কত পড়বে</h3>
+    <div class="costg"><div class="donut"><svg viewBox="0 0 42 42" aria-hidden="true"><circle r="15.9" cx="21" cy="21" class="trackc"/><g id="dseg"></g></svg><div><small>প্রতি মাসে</small><b id="ctot"></b></div></div>
+      <div><div class="field"><label for="cel">বিদ্যুৎ ব্যবহার</label><select id="cel"><option value="0">কম: ফ্যান-লাইট</option><option value="1" selected>মাঝারি: ১টি AC</option><option value="2">বেশি: ২+ AC</option></select></div>
+        <label class="check"><input type="checkbox" id="cnet" checked> <span>Broadband internet</span></label>
+        <ul class="clegend" id="cleg"></ul></div></div>
+    <div class="movein"><span>উঠার সময় একবারে লাগবে</span><b>${money(l.advance + l.rent + l.service)}</b><small>অ্যাডভান্স ${money(l.advance)} + প্রথম মাসের ভাড়া${l.service ? ' ও সার্ভিস চার্জ' : ''}</small></div>
+    <div class="afford"><label for="cin">আপনার পরিবারের মাসিক আয়: <b id="cinv"></b></label><input type="range" id="cin" min="20000" max="400000" step="5000" value="${Math.min(400000, Math.round(l.rent * 3.4 / 5000) * 5000)}">
+      <div class="meter"><i id="cbar"></i><span style="left:30%"></span><span style="left:40%"></span></div><p id="cmsg" class="small"></p></div>
+    <p class="small muted" style="margin:0">বিদ্যুৎ, গ্যাস ও পানির হিসাব আনুমানিক, ঢাকার সাধারণ বিল থেকে।</p></div>`;
+}
+function wireCost(root, l) {
+  const el = root.querySelector('#cost'); if (!el) return;
+  const run = () => {
+    const lvl = +el.querySelector('#cel').value, low = 500 + 450 * l.beds;
+    const parts = [['ভাড়া', l.rent], ['সার্ভিস চার্জ', l.service], ['বিদ্যুৎ', [low, low + 2600, low + 6000][lvl]], [l.facilities.includes('gas') ? 'লাইনের গ্যাস' : 'গ্যাস সিলিন্ডার', l.facilities.includes('gas') ? 1080 : 1450], ['পানি ও ময়লা', l.service ? 200 : 650], ['Internet', el.querySelector('#cnet').checked ? 1000 : 0]].filter(p => p[1] > 0);
+    const tot = parts.reduce((s, p) => s + p[1], 0);
+    let off = 25;
+    el.querySelector('#dseg').innerHTML = parts.map(([, v], i) => { const d = v / tot * 100, s = `<circle r="15.9" cx="21" cy="21" stroke="${COST_COL[i]}" stroke-dasharray="${d.toFixed(2)} ${(100 - d).toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/>`; off -= d; return s; }).join('');
+    el.querySelector('#ctot').textContent = money(tot);
+    el.querySelector('#cleg').innerHTML = parts.map(([k, v], i) => `<li><i style="background:${COST_COL[i]}"></i>${k}<b>${money(v)}</b></li>`).join('');
+    const inc = +el.querySelector('#cin').value, pct = tot / inc * 100;
+    el.querySelector('#cinv').textContent = money(inc);
+    const bar = el.querySelector('#cbar'); bar.style.width = Math.min(100, pct) + '%';
+    const [cls, msg] = pct <= 30 ? ['ok', 'স্বস্তিদায়ক: আয়ের ৩০%-এর মধ্যে'] : pct <= 40 ? ['mid', 'চলবে, তবে একটু টাইট'] : ['hi', 'চাপ হবে: আয়ের ৪০%-এর বেশি'];
+    bar.className = cls;
+    el.querySelector('#cmsg').innerHTML = `মোট খরচ আয়ের <b>${bn(Math.round(pct))}%</b> · ${msg}`;
+  };
+  el.addEventListener('input', run); el.addEventListener('change', run); run();
+}
+const NEAR = [['🏫', 'স্কুল'], ['🏥', 'হাসপাতাল / ক্লিনিক'], ['🛒', 'কাঁচাবাজার ও সুপারশপ'], ['🕌', 'মসজিদ'], ['🚌', 'বাস স্টপ'], ['🌳', 'পার্ক / খেলার মাঠ'], ['💊', 'ফার্মেসি'], ['🏧', 'ATM ও ব্যাংক']];
+const METRO = { Uttara: 9, Mirpur: 11 };
+const OFFICE = { 'কারওয়ান বাজার': [23.751, 90.393], 'মতিঝিল': [23.733, 90.418], 'গুলশান ১': [23.780, 90.416], 'বনানী': [23.794, 90.404], 'মহাখালী': [23.778, 90.398], 'তেজগাঁও': [23.763, 90.392], 'উত্তরা': [23.874, 90.398], 'মিরপুর ১০': [23.807, 90.368], 'ধানমন্ডি': [23.746, 90.376], 'বাড্ডা': [23.780, 90.426] };
+const ON_METRO = ['কারওয়ান বাজার', 'মতিঝিল', 'উত্তরা', 'মিরপুর ১০'];
+function km([a, b], [c, d]) { const r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return Math.max(1, 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.35); }
+function nearCard(l) {
+  const rnd = seeded(l.id + l.area);
+  return `<div class="card near" id="near"><h3>আশেপাশে কী আছে</h3>
+    <div class="nearg">${NEAR.map(([i, t]) => `<div><span class="ni">${i}</span><span>${t}</span><b>হেঁটে ${bn(2 + Math.floor(rnd() * 12))} মি.</b></div>`).join('')}
+      <div><span class="ni">🚇</span><span>মেট্রো স্টেশন</span><b>${METRO[l.area] ? 'হেঁটে ' + bn(METRO[l.area]) + ' মি.' : 'কাছে নেই'}</b></div></div>
+    <h3 style="margin-top:18px">অফিসে যেতে কত সময়</h3>
+    <div class="row"><label class="vh" for="off">অফিস কোথায়</label><select id="off" style="flex:1;min-width:160px">${Object.keys(OFFICE).map(o => `<option>${o}</option>`).join('')}</select>
+      <div class="seg" role="group" aria-label="কোন সময়"><button type="button" data-rush="1" aria-pressed="true">সকাল ৯টা</button><button type="button" data-rush="0" aria-pressed="false">সাধারণ সময়</button></div></div>
+    <div class="commute" id="cm"></div>
+    <p class="small muted" style="margin:6px 0 0">নমুনা হিসাব: দূরত্ব আর ঢাকার গড় গতি থেকে। আসল app-এ live traffic থেকে আসবে।</p></div>`;
+}
+function wireNear(root, l) {
+  const el = root.querySelector('#near'); if (!el) return;
+  let rush = true;
+  const run = () => {
+    const off = el.querySelector('#off').value, d = km(GEO[l.area] || [23.78, 90.39], OFFICE[off]);
+    const modes = [['🚗', 'গাড়ি / CNG', d / (rush ? 11 : 22) * 60 + 4], ['🏍', 'বাইক', d / (rush ? 17 : 28) * 60 + 3], ['🚌', 'বাস', d / (rush ? 8 : 15) * 60 + 10]];
+    if (METRO[l.area] && ON_METRO.includes(off)) modes.push(['🚇', 'মেট্রো', d / 32 * 60 + METRO[l.area] + 8]);
+    const best = Math.min(...modes.map(m => m[2]));
+    el.querySelector('#cm').innerHTML = `<div class="small muted" style="margin:10px 0 6px">${esc(S.areaBn[l.area] || l.area)} থেকে ${esc(off)}: প্রায় ${bn(d.toFixed(1))} কিমি রাস্তা</div>` + modes.map(([i, t, m]) => `<div class="cmr ${m === best ? 'best' : ''}"><span>${i} ${t}</span><i><b style="width:${Math.min(100, m / 120 * 100).toFixed(1)}%"></b></i><span>${mins(m)}${m === best ? ' ✓' : ''}</span></div>`).join('');
+  };
+  el.querySelector('#off').onchange = run;
+  el.querySelectorAll('[data-rush]').forEach(b => b.onclick = () => { rush = b.dataset.rush === '1'; el.querySelectorAll('[data-rush]').forEach(x => x.setAttribute('aria-pressed', x === b)); run(); });
+  run();
+}
+const TODAY = '2027-05-14', WD = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'], SLOTS = ['সকাল ১০টা', 'দুপুর ১২টা', 'বিকাল ৪টা', 'সন্ধ্যা ৬টা'];
+const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+function scheduler(l, visit) {
+  const days = Array.from({ length: 12 }, (_, i) => addDays(TODAY, i + 1));
+  return `<div class="sched" id="sched"><h3>বাসা দেখার সময় নিন</h3>
+    <div class="seg wide" role="group" aria-label="কীভাবে দেখবেন"><button type="button" data-mode="সরাসরি" aria-pressed="${!visit || visit.mode !== 'ভিডিও কল'}">🏠 সরাসরি গিয়ে</button><button type="button" data-mode="ভিডিও কল" aria-pressed="${!!visit && visit.mode === 'ভিডিও কল'}">📹 ভিডিও কলে</button></div>
+    <div class="days hscroll" aria-label="তারিখ">${days.map(d => { const dt = new Date(d + 'T00:00:00Z'), [, m, day] = d.split('-').map(Number); return `<button type="button" data-day="${d}" aria-pressed="${!!visit && visit.date === d}"><small>${WD[dt.getUTCDay()]}</small><b>${bn(day)}</b><small>${MON[m - 1].slice(0, 3)}</small></button>`; }).join('')}</div>
+    <div class="slots" id="slots"></div>
+    <button class="btn ok" id="bv" style="width:100%" disabled>${visit ? `✓ ${bnDate(visit.date)}, ${esc(visit.time)} নেওয়া আছে` : 'তারিখ ও সময় বেছে নিন'}</button></div>`;
+}
+function wireSched(root, l, done) {
+  const el = root.querySelector('#sched'); if (!el) return;
+  const v = st.visits.find(x => x.listing === l.id);
+  const pick = { mode: v ? v.mode || 'সরাসরি' : 'সরাসরি', date: v ? v.date : '', time: v ? v.time : '' };
+  const btn = el.querySelector('#bv');
+  const same = () => v && v.date === pick.date && v.time === pick.time && (v.mode || 'সরাসরি') === pick.mode;
+  const paint = () => {
+    const rnd = seeded(l.id + pick.date);
+    el.querySelector('#slots').innerHTML = pick.date ? SLOTS.map(s => { const full = rnd() < .25 && !(v && v.date === pick.date && v.time === s); return `<button type="button" data-slot="${s}" ${full ? 'disabled' : ''} aria-pressed="${pick.time === s}">${s}${full ? '<small>বুকড</small>' : ''}</button>`; }).join('') : '';
+    el.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => { pick.time = b.dataset.slot; paint(); });
+    const ok = pick.date && pick.time && !same();
+    btn.disabled = !ok;
+    if (ok) btn.textContent = `${bnDate(pick.date)}, ${pick.time} · ${pick.mode} নিশ্চিত করুন`;
+  };
+  el.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { pick.date = b.dataset.day; pick.time = ''; el.querySelectorAll('[data-day]').forEach(x => x.setAttribute('aria-pressed', x === b)); paint(); });
+  el.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { pick.mode = b.dataset.mode; el.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', x === b)); paint(); });
+  btn.onclick = () => {
+    st.visits = st.visits.filter(x => x.listing !== l.id).concat({ listing: l.id, ...pick }); save();
+    if (navigator.vibrate) navigator.vibrate([12, 40, 12]);
+    toast(pick.mode === 'ভিডিও কল' ? 'ভিডিও কলের request গেছে। বাড়িওয়ালা নিশ্চিত করলে link পাবেন' : 'Visit request পাঠানো হয়েছে। বাড়িওয়ালা SMS-এ নিশ্চিত করবেন');
+    done();
+  };
+  paint();
+}
+function similar(l) {
+  const r = listings().filter(x => x.id !== l.id && !['Rented', 'Under Review'].includes(x.status))
+    .map(x => ({ x, s: (x.area === l.area ? 2 : 0) + (Math.abs(x.rent - l.rent) / l.rent < .35 ? 1.5 : 0) + (x.beds === l.beds ? 1 : 0) }))
+    .sort((a, b) => b.s - a.s).slice(0, 6).map(o => o.x);
+  return r.length ? `<h2 style="margin-top:30px">একই রকম আরো বাসা</h2><div class="hscroll simil">${r.map(card).join('')}</div>` : '';
 }
 
 function viewListing(id) {
@@ -187,13 +459,17 @@ function viewListing(id) {
   <p class="small"><a href="#home">← সব বাসা</a></p>
   <div class="detail">
     <div>
-      ${ph.length ? `<div class="gallery"><div id="gmain">${photo(ph[0], ROOMS[0], false)}</div>
+      ${ph.length ? `<div class="mtabs" role="tablist"><button type="button" role="tab" data-m="photo" aria-selected="true">📷 ছবি (${bn(ph.length)})</button><button type="button" class="tourb" data-tour="liv">◎ 360° Virtual Tour</button><button type="button" role="tab" data-m="plan" aria-selected="false">▱ Floor plan</button></div>
+      <div id="mphoto"><div class="gallery"><div id="gmain">${photo(ph[0], ROOMS[0], false)}</div>
         <button class="gnav prev" type="button" data-g="-1" aria-label="আগের ছবি">‹</button><button class="gnav next" type="button" data-g="1" aria-label="পরের ছবি">›</button>
-        <span class="gcap" id="gcap">${ROOMS[0]} · ${bn(1)}/${bn(ph.length)}</span></div>
-      <div class="thumbs">${ph.map((n, i) => `<button type="button" class="${i ? '' : 'on'}" data-gi="${i}" aria-label="${ROOMS[i]}">${photo(n, ROOMS[i])}<span>${ROOMS[i]}</span></button>`).join('')}</div>`
+        <span class="gcap" id="gcap">${ROOMS[0]} · ${bn(1)}/${bn(ph.length)}</span>
+        <button type="button" class="tourcta" data-tour="liv"><span class="orb">360°</span><span><b>Virtual Tour</b><small>ঘরে বসেই ভেতরটা ঘুরে দেখুন</small></span></button></div>
+      <div class="thumbs">${ph.map((n, i) => `<button type="button" class="${i ? '' : 'on'}" data-gi="${i}" aria-label="${ROOMS[i]}">${photo(n, ROOMS[i])}<span>${ROOMS[i]}</span></button>`).join('')}</div></div>
+      <div id="mplan" hidden>${floorPlan(l)}</div>`
       : `<div class="gallery">${house(l, 'd')}</div>`}
-      <div class="row" style="margin:16px 0 4px">${chip(STATUS_CHIP[l.status], STATUS_BN[l.status])}${L.verified ? chip('v', '✓ বাড়িওয়ালা যাচাইকৃত') : chip('w', 'বাড়িওয়ালার যাচাই বাকি')}${chip('b', ph.length ? 'নমুনা ছবি · আসল listing-এ field team তুলবে' : 'Field team-এর ছবি তোলা বাকি')}</div>
-      <h1 style="font-size:clamp(26px,3.4vw,38px)">${esc(l.building)}, ফ্ল্যাট ${esc(l.flat)}</h1>
+      <div class="row" style="margin:16px 0 4px">${chip(STATUS_CHIP[l.status], STATUS_BN[l.status])}${L.verified ? chip('v', '✓ বাড়িওয়ালা যাচাইকৃত') : chip('w', 'বাড়িওয়ালার যাচাই বাকি')}${chip('b', ph.length ? 'নমুনা ছবি ও 360° · আসল listing-এ field team তুলবে' : 'Field team-এর ছবি তোলা বাকি')}</div>
+      <div class="titler"><h1 style="font-size:clamp(26px,3.4vw,38px)">${esc(l.building)}, ফ্ল্যাট ${esc(l.flat)}</h1>
+        <div class="row acts">${heart(l.id)}<button type="button" class="iconb" id="share" aria-label="Share করুন"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a3 3 0 1 0-2.8-4M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div></div>
       <p class="muted">${esc(l.road)}${l.block ? ', ' + esc(l.block) : ''}, ${esc(S.areaBn[l.area] || l.area)}, ঢাকা · ${bn(l.floor)} তলা</p>
       <div class="card"><table class="tbl"><tbody>
         <tr><td>মাসিক ভাড়া</td><td class="n"><b>${money(l.rent)}</b></td></tr>
@@ -204,8 +480,9 @@ function viewListing(id) {
         <tr><td>কবে থেকে পাওয়া যাবে</td><td class="n">${bnDate(l.from)}</td></tr>
       </tbody></table>
       <div class="row" style="margin-top:12px">${l.facilities.map(f => chip('', S.facilityBn[f])).join('')}</div></div>
+      <div class="duo">${costCard(l)}${nearCard(l)}</div>
       <h2 style="margin-top:26px">আগের ভাড়াটিয়ারা যা বলেছেন</h2>
-      ${revs.length ? revs.map(r => `<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between">${stars(r.stars)}<span class="muted small">${esc(r.period)} · যাচাইকৃত ভাড়াটিয়া ${esc(r.by)}</span></div><p style="margin:.5em 0">${esc(r.text)}</p><span class="small muted">ছাড়ার কারণ: ${esc(r.reason)}</span></div>`).join('') : '<div class="card empty">এখনো কোনো review নেই।</div>'}
+      ${revs.length ? revs.map(r => `<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><span>${stars(r.stars)}</span><span class="muted small">${esc(r.period)} · যাচাইকৃত ভাড়াটিয়া ${esc(r.by)}</span></div><p style="margin:.5em 0">${esc(r.text)}</p><span class="small muted">ছাড়ার কারণ: ${esc(r.reason)}</span></div>`).join('') : '<div class="card empty">এখনো কোনো review নেই।</div>'}
     </div>
     <aside class="side">
       <div class="card">
@@ -216,13 +493,33 @@ function viewListing(id) {
       </div>
       <div class="card">
         ${mine ? `<h3>আপনার আবেদন</h3>${chip(APP_TEXT[mine.status][0], APP_TEXT[mine.status][1])}${track(mine.status)}<a class="btn" href="#my" style="width:100%;margin-top:8px">আমার আবেদন দেখুন</a>`
-        : l.status === 'Available' || l.status === 'Vacating Soon' ? `<h3>আগ্রহী?</h3><p class="small muted">বাসা দেখতে যাওয়ার সময় নিন, বা আপনার যাচাইকৃত profile দিয়ে সরাসরি আবেদন করুন।</p>
-          <div class="row"><button class="btn" id="bv">${visit ? '✓ ' + bnDate(visit.date) + ' দেখতে যাবেন' : 'বাসা দেখার সময় নিন'}</button><button class="btn pri" id="ba">আবেদন করুন</button></div>`
+        : l.status === 'Available' || l.status === 'Vacating Soon' ? `<div class="pricebig">${money(l.rent)}<small> / মাস</small></div>
+          <button class="btn pri" id="ba" style="width:100%">যাচাইকৃত profile দিয়ে আবেদন করুন</button>
+          <div class="or"><span>অথবা আগে দেখে নিন</span></div>${scheduler(l, visit)}`
         : `<p class="muted">এই ফ্ল্যাট এখন আবেদন নিচ্ছে না (${STATUS_BN[l.status]})।</p>`}
         <p class="small muted" style="margin:12px 0 0">বাড়িওয়ালার ফোন নম্বর শুরুতে দেখানো হয় না। আবেদন গ্রহণ হলে platform-এর ভেতর থেকেই যোগাযোগ।</p>
       </div>
     </aside>
-  </div></div>`;
+  </div>
+  ${similar(l)}
+  ${!mine && (l.status === 'Available' || l.status === 'Vacating Soon') ? `<div class="mbar"><div><b>${money(l.rent)}</b><small>/মাস · ${bn(l.beds)} বেড</small></div>${ph.length ? '<button type="button" class="btn" data-tour="liv">360°</button>' : ''}<button type="button" class="btn pri" id="ba2">আবেদন</button></div>` : ''}
+  </div>`;
+  wireFav(app); wireCost(app, l); wireNear(app, l); wireSched(app, l, () => viewListing(id));
+  app.querySelectorAll('[data-tour]').forEach(b => {
+    const go = () => window.AsthaTour && window.AsthaTour.open({ start: b.dataset.tour, title: `${l.building}, ফ্ল্যাট ${l.flat} · ${S.areaBn[l.area] || l.area}` });
+    b.addEventListener('click', go);
+    if (b.tagName === 'g') b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  });
+  app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+    app.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-selected', x === b));
+    app.querySelector('#mphoto').hidden = b.dataset.m !== 'photo'; app.querySelector('#mplan').hidden = b.dataset.m !== 'plan';
+  });
+  app.querySelector('#share').onclick = async () => {
+    const url = location.href, title = `${l.building}, ${S.areaBn[l.area] || l.area} · ${money(l.rent)}/মাস`;
+    try { if (navigator.share) await navigator.share({ title, url }); else { await navigator.clipboard.writeText(url); toast('Link copy হয়েছে'); } } catch (e) { /* closed the share sheet */ }
+  };
+  const ba2 = app.querySelector('#ba2');
+  if (ba2) ba2.onclick = () => app.querySelector('#ba').click();
   if (ph.length) {
     let gi = 0;
     const show = i => {
@@ -238,14 +535,13 @@ function viewListing(id) {
     const g = app.querySelector('.gallery');
     g.tabIndex = 0; g.setAttribute('aria-label', 'ছবি, বাম-ডান arrow দিয়ে বদলান');
     g.onkeydown = e => { if (e.key === 'ArrowLeft') show(gi - 1); if (e.key === 'ArrowRight') show(gi + 1); };
+    // swipe left / right on touch screens
+    let sx = null, sy = 0;
+    g.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { sx = e.clientX; sy = e.clientY; } });
+    g.addEventListener('pointerup', e => { if (sx === null) return; const dx = e.clientX - sx, dy = e.clientY - sy; sx = null; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) show(gi + (dx < 0 ? 1 : -1)); });
+    g.style.touchAction = 'pan-y';
   }
-  const bv = app.querySelector('#bv'), ba = app.querySelector('#ba');
-  if (bv) bv.onclick = () => modal(`<h2>বাসা দেখার সময়</h2><p class="muted small">${esc(l.building)}, ফ্ল্যাট ${esc(l.flat)}। বাড়িওয়ালা বা কেয়ারটেকার SMS-এ নিশ্চিত করবেন।</p>
-    <form id="vf"><div class="grid2"><div class="field"><label for="vd">তারিখ</label><input id="vd" type="date" required value="2027-05-20"></div>
-    <div class="field"><label for="vt">সময়</label><select id="vt"><option>সকাল ১০টা</option><option>দুপুর ১২টা</option><option>বিকাল ৪টা</option><option>সন্ধ্যা ৬টা</option></select></div></div>
-    <div class="row"><button class="btn pri" type="submit">Request পাঠান</button><button class="btn ghost" type="button" data-close>বাতিল</button></div></form>`, (m, close) => {
-    m.querySelector('#vf').onsubmit = e => { e.preventDefault(); st.visits = st.visits.filter(v => v.listing !== id).concat({ listing: id, date: m.querySelector('#vd').value, time: m.querySelector('#vt').value }); save(); close(); toast('Visit request পাঠানো হয়েছে'); viewListing(id); };
-  });
+  const ba = app.querySelector('#ba');
   if (ba) ba.onclick = () => modal(`<h2>ভাড়ার আবেদন</h2><p class="muted small">${esc(l.building)}, ফ্ল্যাট ${esc(l.flat)} · ${money(l.rent)}/মাস</p>
     <div class="card" style="box-shadow:none;margin-bottom:14px"><div class="seal">${seal(36)}<div><b>${esc(tenant('T1').name)}</b><div class="small muted">আপনার profile আগেই যাচাই করা (২টি আগের ভাড়া)। তাই এবার verification fee লাগবে না।</div></div></div></div>
     <form id="af"><div class="grid2"><div class="field"><label for="am">কবে উঠতে চান</label><input id="am" type="date" required value="${l.from}"></div>
@@ -291,7 +587,9 @@ function viewMy() {
         ${a.status === 'approved' ? `<div class="row"><button class="btn ok" data-sign="${a.id}">চুক্তি পড়ে সই করুন</button></div>` : ''}</div>`; }).join('')
         : `<div class="card empty">এখনো কোনো আবেদন নেই। <a href="#home">বাসা খুঁজুন</a></div>`}
       <h2 style="margin-top:24px">বাসা দেখার সময়</h2>
-      ${st.visits.length ? `<div class="card"><table class="tbl"><tbody>${st.visits.map(v => { const l = listing(v.listing); return `<tr><td>${esc(l.building)}, ${esc(l.flat)}</td><td class="n">${bnDate(v.date)}, ${esc(v.time)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="card empty">কোনো visit request নেই।</div>'}
+      ${st.visits.length ? `<div class="card"><table class="tbl"><tbody>${st.visits.filter(v => listing(v.listing)).map(v => { const l = listing(v.listing); return `<tr><td><a href="#listing-${l.id}">${esc(l.building)}, ${esc(l.flat)}</a><div class="small muted">${v.mode === 'ভিডিও কল' ? '📹 ভিডিও কলে' : '🏠 সরাসরি'}</div></td><td class="n">${bnDate(v.date)}, ${esc(v.time)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="card empty">কোনো visit request নেই।</div>'}
+      <h2 style="margin-top:24px">♥ সংরক্ষিত বাসা</h2>
+      ${st.saved.filter(listing).length ? `<div class="hscroll simil">${st.saved.filter(listing).map(i => card(listing(i))).join('')}</div>` : '<div class="card empty">কোনো বাসা সংরক্ষণ করা নেই। পছন্দের বাসার ♥ চাপুন।</div>'}
     </div>
     <div>
       <h2>আমার Rental Profile</h2>
@@ -306,6 +604,7 @@ function viewMy() {
       <div class="card"><b>মোহাম্মদপুর, Jan 2025 – Apr 2027</b><div class="small muted">বাড়িওয়ালা: রহিমা খাতুন</div><div style="margin-top:10px">${blindBlock('tenant')}</div></div>
     </div>
   </div></div>`;
+  wireFav(app);
   app.querySelectorAll('[data-sign]').forEach(b => b.onclick = () => agreement(st.apps.find(a => a.id === b.dataset.sign)));
   const rw = app.querySelector('#rw');
   if (rw) rw.onclick = () => modal(`<h2>বাড়িওয়ালার review</h2><p class="small muted">রহিমা খাতুন · মোহাম্মদপুর</p>${reviewForm(T_CATS)}`, (m, close) => {
