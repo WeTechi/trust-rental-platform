@@ -13,6 +13,13 @@ The production web and apps get built here after the demo is approved.
 | `demo/js/data.js` | Sample data. Every name, address and review is invented. |
 | `model/run.js` | Prints the base-case projection: `node model/run.js` (`--json` for all rows) |
 | `docs/ROADMAP.md` | Steps from demo approval to production web + apps |
+| `share/` | Files for reviewers: `Astha-Business-Plan.pdf` (export of the plan doc) and `Astha-Demo.html` (the whole demo in one file) |
+
+## For reviewers
+
+Download `share/Astha-Demo.html` (open it, then **Download raw file**) and double-click it: it runs in any browser.
+`share/Astha-Business-Plan.pdf` opens right on GitHub. Both are refreshed whenever the plan or demo changes:
+`node scripts/bundle-demo.js` rebuilds the demo file; the PDF is re-exported from the plan doc.
 
 ## Run the demo
 
