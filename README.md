@@ -17,7 +17,8 @@ The production web and apps get built here after the demo is approved.
 
 ## For reviewers
 
-Download `share/Astha-Demo.html` (open it, then **Download raw file**) and double-click it: it runs in any browser.
+**Live demo: https://wetechi.github.io/trust-rental-platform/** (redeployed automatically on every push to `demo/`).
+Offline copy: download `share/Astha-Demo.html` (open it, then **Download raw file**) and double-click it.
 `share/Astha-Business-Plan.pdf` opens right on GitHub. Both are refreshed whenever the plan or demo changes:
 `node scripts/bundle-demo.js` rebuilds the demo file; the PDF is re-exported from the plan doc.
 
