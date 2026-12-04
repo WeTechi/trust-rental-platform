@@ -33,7 +33,10 @@ cd demo && npx serve .        # or any static server, or open index.html
 
 Tenant side also has: smart search in plain Bangla or English ("উত্তরায় ৩ বেড ৩০ হাজারের মধ্যে"), list / map view,
 save (♥), sort, and on each flat a 360° tour, floor plan, monthly cost and affordability check, nearby places,
-commute time to the office, and a visit picker (in person or video call).
+commute time to the office, a location map with "Google Maps-এ খুলুন / পথ দেখুন", and a visit picker (in person or video call).
+
+The map view is a live OpenStreetMap (Leaflet 1.9.4 from jsDelivr, no API key). Without internet the drawn SVG map
+stays. Pins and the listing circle are approximate on purpose: the exact address shows only after a visit is confirmed.
 
 Demo flow: Tenant applies → Admin verifies → Landlord accepts → Tenant signs agreement →
 Landlord confirms move-in. Changes stay in that browser only (localStorage); "Demo reset" clears them.

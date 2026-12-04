@@ -489,6 +489,31 @@ html.touring { overflow: hidden }
 .pin:focus { outline: none }
 @media (max-width: 600px) { .mlist .fav { left: calc(36% - 50px) } }
 .tchips > :first-child { margin-left: auto } .tchips > :last-child { margin-right: auto }
+
+/* ---------- live map (Leaflet + OpenStreetMap) ---------- */
+.lmap, .wmap, .lmap.leaflet-container, .wmap.leaflet-container { width: 100%; height: 100%; background: light-dark(#eef3f1, #12233a); font: inherit }
+.mapbox .mz, .mapbox .mleg, .mapbox .mpop { z-index: 1001 }
+.mapbox.osm .mleg { bottom: 26px }
+.mapbox.osm .mpop { bottom: 72px }
+.lmk { background: none; border: 0 }
+.lmk:has(.on) { z-index: 9999 !important }
+.lpin { position: relative; width: 52px; height: 26px; display: grid; place-items: center; border-radius: 13px; background: #13233f; color: #fff; border: 1.5px solid #fff; font-size: 12px; font-weight: 700; box-shadow: 0 4px 12px rgb(0 0 0 / .3); transition: background .2s, transform .2s; animation: pop .35s both }
+.lpin::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top: 6px solid #13233f; transition: border-color .2s }
+.lpin.v { background: var(--teal) } .lpin.v::after { border-top-color: var(--teal) }
+.lpin.sv { border-color: #ff8fa3; border-width: 2.5px }
+.lmk:hover .lpin, .lpin.on, .lmk:focus-visible .lpin { background: var(--amber); color: #3b2a05; transform: scale(1.12) }
+.lmk:hover .lpin::after, .lpin.on::after, .lmk:focus-visible .lpin::after { border-top-color: var(--amber) }
+.lmk:focus-visible { outline: none }
+
+:root[data-theme=dark] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.88) saturate(.7) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.88) saturate(.7) } }
+.leaflet-container .leaflet-control-attribution.leaflet-control { font-size: 10.5px; background: color-mix(in srgb, var(--card) 85%, transparent); color: var(--soft) }
+.leaflet-container .leaflet-control-attribution a { color: var(--teal) }
+.where { margin-top: 18px }
+.wmap, .wmap.leaflet-container { height: 300px; margin-top: 12px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); position: relative; z-index: 0 }
+.wfb { height: 100%; display: grid; place-content: center; text-align: center; gap: 4px; font-weight: 600 } .wfb small { font-weight: 400; color: var(--soft) }
+.wbtn { margin-top: 10px } .wbtn .btn { flex: 1; min-width: 170px; justify-content: center }
+@media (max-width: 600px) { .wmap, .wmap.leaflet-container { height: 240px } }
 </style>
 </head>
 <body>
@@ -961,7 +986,25 @@ function parseAsk(q) {
   return { f, got, areas };
 }
 
-/* ---------- map (drawn, no map tiles: works offline) ---------- */
+/* ---------- map: live OpenStreetMap (Leaflet, from jsDelivr) over a drawn SVG map that works offline ---------- */
+{
+  let lp = null;
+  window.loadLeaflet = () => lp || (lp = new Promise((ok, no) => {
+    if (window.L && window.L.map) return ok(window.L);
+    if (!navigator.onLine) { lp = null; return no(new Error('offline')); }
+    const base = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = base + 'leaflet.css'; document.head.append(css);
+    const s = document.createElement('script'); s.src = base + 'leaflet.js'; s.async = true;
+    s.onload = () => ok(window.L);
+    s.onerror = () => { lp = null; no(new Error('Leaflet did not load')); };
+    document.head.append(s);
+  }));
+}
+const OSM = { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors', maxZoom: 19 };
+// Invented addresses, so these points are only near the right road. A real listing shows its block, not the gate.
+const SPOT = { p1: [23.7447, 90.3786], p2: [23.7447, 90.3786], p3: [23.8706, 90.3992], p4: [23.8072, 90.3688], p5: [23.7937, 90.4046], p6: [23.7812, 90.4262], p7: [23.7612, 90.3592], p8: [23.7968, 90.4158], p9: [23.8072, 90.3688], p10: [23.8728, 90.3878], p11: [23.7641, 90.3641], p12: [23.7913, 90.4008] };
+const spot = l => SPOT[l.id] || GEO[l.area] || [23.78, 90.39];
+const gmaps = l => { const [a, b] = spot(l); return { see: `https://www.google.com/maps/search/?api=1&query=${a},${b}`, go: `https://www.google.com/maps/dir/?api=1&destination=${a},${b}` }; };
 const GEO = { Dhanmondi: [23.746, 90.376], Mohammadpur: [23.766, 90.358], Uttara: [23.874, 90.398], Mirpur: [23.807, 90.368], Banani: [23.794, 90.404], Gulshan: [23.792, 90.416], Badda: [23.780, 90.426] };
 const MAPPOS = { Gulshan: [23.792, 90.421], Banani: [23.796, 90.401], Badda: [23.770, 90.433] }; // drawn a little apart so their pins do not touch
 const xy = ([lat, lng]) => [(lng - 90.32) * 3600, (23.905 - lat) * 2600];
@@ -989,9 +1032,12 @@ function mapSvg(list) {
       <rect x="-23" y="-28" width="46" height="22" rx="11"/><path d="M-5 -6.5 L0 0 L5 -6.5z"/><text y="-12.5">${kTaka(p.l.rent)}</text></g>`).join('')}
   </svg>`;
 }
-function wireMap(root) {
+function wireMap(root, list) {
   const box = root.querySelector('.mapbox'); if (!box) return;
   const svg = box.querySelector('svg'), pop = box.querySelector('.mpop');
+  const pin = id => box.querySelector(`.pin[data-pin="${id}"]`);
+  let cur = null;
+  const hide = () => { pop.hidden = true; cur = null; box.querySelectorAll('.pin').forEach(p => p.classList.remove('on')); };
   let vb = MAP0.slice();
   const set = () => svg.setAttribute('viewBox', vb.map(n => n.toFixed(1)).join(' '));
   const zoom = (k, cx = .5, cy = .5) => { const w = Math.min(440, Math.max(110, vb[2] * k)), h = w * MAP0[3] / MAP0[2]; vb = [vb[0] + (vb[2] - w) * cx, vb[1] + (vb[3] - h) * cy, w, h]; set(); };
@@ -1011,20 +1057,58 @@ function wireMap(root) {
   const up = e => { ptrs.delete(e.pointerId); d0 = 0; };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   const show = id => {
-    const l = listing(id), g = svg.querySelector(`[data-pin="${id}"]`);
-    svg.querySelectorAll('.pin').forEach(p => p.classList.toggle('on', p === g));
+    const l = listing(id); cur = id;
+    box.querySelectorAll('.pin').forEach(p => p.classList.toggle('on', p.dataset.pin === id));
     root.querySelectorAll('.mlist .lst').forEach(c => c.classList.toggle('hi', c.dataset.id === id));
     pop.innerHTML = `<a href="#listing-${id}">${PHOTO[id] ? photo(PHOTO[id], l.building) : house(l, 'm')}<div><b>${money(l.rent)}</b> <small>/মাস</small><br>${esc(l.building)}, ${esc(S.areaBn[l.area])}<br><span class="muted small">${bn(l.beds)} বেড · ${bn(l.size)} sft${hasTour(l) ? ' · 360° tour' : ''}</span></div></a><button type="button" class="mx" aria-label="বন্ধ">✕</button>`;
-    pop.hidden = false; pop.querySelector('.mx').onclick = () => { pop.hidden = true; svg.querySelectorAll('.pin').forEach(p => p.classList.remove('on')); };
+    pop.hidden = false; pop.querySelector('.mx').onclick = hide;
   };
   svg.querySelectorAll('.pin').forEach(p => {
     p.addEventListener('click', () => { if (moved < 6) show(p.dataset.pin); });
     p.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(p.dataset.pin); } });
   });
   root.querySelectorAll('.mlist .lst').forEach(c => {
-    c.addEventListener('mouseenter', () => { const g = svg.querySelector(`[data-pin="${c.dataset.id}"]`); if (g) { g.classList.add('on'); g.parentNode.append(g); } });
-    c.addEventListener('mouseleave', () => { const g = svg.querySelector(`[data-pin="${c.dataset.id}"]`); if (g) g.classList.remove('on'); });
+    c.addEventListener('mouseenter', () => { const g = pin(c.dataset.id); if (g) { g.classList.add('on'); if (g.matches('g')) g.parentNode.append(g); } });
+    c.addEventListener('mouseleave', () => { const g = pin(c.dataset.id); if (g && c.dataset.id !== cur) g.classList.remove('on'); });
   });
+  // swap in the live map once Leaflet loads; offline the drawn map stays
+  window.loadLeaflet().then(L => {
+    if (!box.isConnected) return;
+    const el = document.createElement('div'); el.className = 'lmap'; el.setAttribute('aria-label', 'ঢাকার ম্যাপে বাসাগুলো');
+    svg.replaceWith(el);
+    const map = L.map(el, { zoomControl: false, attributionControl: true, zoomSnap: .5 });
+    map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+    L.tileLayer(OSM.url, { attribution: OSM.attribution, maxZoom: OSM.maxZoom }).addTo(map);
+    const pts = [], ms = [];
+    list.forEach(l => {
+      const p = spot(l); pts.push(p);
+      const cls = `pin lpin ${landlord(l.landlord).verified ? 'v' : ''} ${isSaved(l.id) ? 'sv' : ''}`;
+      const m = L.marker(p, {
+        title: `${l.building}, ${money(l.rent)}`, riseOnHover: true,
+        icon: L.divIcon({ className: 'lmk', html: `<div class="${cls}" data-pin="${l.id}">${kTaka(l.rent)}</div>`, iconSize: [52, 26], iconAnchor: [26, 32] })
+      }).on('click', () => show(l.id)).addTo(map);
+      ms.push({ m, p });
+    });
+    // pins that would cover each other at this zoom stack upwards, like the drawn map.
+    // North first, so a pin that climbs only meets pins already placed.
+    const declutter = () => {
+      const placed = [];
+      ms.map(o => ({ ...o, c: map.latLngToContainerPoint(o.p) })).sort((a, b) => a.c.y - b.c.y).forEach(({ m, c }) => {
+        let k = 0;
+        while (k < 10 && placed.some(q => Math.abs(q.x - c.x) < 56 && Math.abs(q.y - (c.y - k * 30)) < 30)) k++;
+        placed.push({ x: c.x, y: c.y - k * 30 });
+        const el = m.getElement() && m.getElement().firstChild; if (el) el.style.marginTop = -k * 30 + 'px';
+      });
+    };
+    map.on('zoomend', declutter);
+    const fit = () => pts.length > 1 ? map.fitBounds(pts, { padding: [50, 50], maxZoom: 15 }) : map.setView(pts[0] || [23.79, 90.39], 15);
+    fit(); map.setMinZoom(Math.min(map.getZoom(), 12)); declutter();
+    box.querySelector('[data-z="in"]').onclick = () => map.zoomIn();
+    box.querySelector('[data-z="out"]').onclick = () => map.zoomOut();
+    box.querySelector('[data-z="0"]').onclick = fit;
+    map.on('click', hide);
+    box.classList.add('osm');
+  }, () => {});
 }
 function viewHome() {
   const n = results(), live = listings().filter(l => l.status === 'Available' && landlord(l.landlord).verified).length;
@@ -1071,7 +1155,7 @@ function viewHome() {
     ${!n.length ? `<div class="card empty">এই filter-এ কোনো বাসা নেই। Filter কমিয়ে দেখুন।</div>`
       : ui.view === 'map' ? `<div class="mapview"><div class="mlist">${n.map(card).join('')}</div>
         <div class="mapbox">${mapSvg(n)}<div class="mz"><button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="0" aria-label="পুরো ঢাকা">⤢</button></div>
-          <div class="mpop" hidden></div><div class="mleg"><span><i class="lv"></i>যাচাইকৃত বাড়িওয়ালা</span><span><i></i>যাচাই বাকি</span><span class="muted">টেনে সরান · scroll/pinch করে zoom</span></div></div></div>`
+          <div class="mpop" hidden></div><div class="mleg"><span><i class="lv"></i>যাচাইকৃত বাড়িওয়ালা</span><span><i></i>যাচাই বাকি</span><span class="muted">টেনে সরান · scroll/pinch করে zoom · জায়গা আনুমানিক</span></div></div></div>`
       : `<div class="cards">${n.map(card).join('')}</div>`}
   </div></section>`;
   const f = app.querySelector('#sf');
@@ -1108,7 +1192,7 @@ function viewHome() {
     };
     setTimeout(tick, 900);
   }
-  wireFav(app); wireMap(app);
+  wireFav(app); wireMap(app, n);
 }
 
 /* ---------- listing page helpers ---------- */
@@ -1185,6 +1269,26 @@ function wireNear(root, l) {
   el.querySelectorAll('[data-rush]').forEach(b => b.onclick = () => { rush = b.dataset.rush === '1'; el.querySelectorAll('[data-rush]').forEach(x => x.setAttribute('aria-pressed', x === b)); run(); });
   run();
 }
+function whereCard(l) {
+  const g = gmaps(l);
+  return `<div class="card where" id="where"><div class="row" style="justify-content:space-between"><h3 style="margin:0">কোথায়</h3><span class="small muted">${esc(l.road)}${l.block ? ', ' + esc(l.block) : ''}, ${esc(S.areaBn[l.area] || l.area)}</span></div>
+    <div class="wmap" id="wmap"><div class="wfb">⌖ ${esc(S.areaBn[l.area] || l.area)}, ঢাকা<small>Internet থাকলে এখানে live ম্যাপ দেখাবে</small></div></div>
+    <div class="row wbtn"><a class="btn" href="${g.see}" target="_blank" rel="noopener">🗺 Google Maps-এ খুলুন</a><a class="btn ok" href="${g.go}" target="_blank" rel="noopener">➜ পথ দেখুন</a></div>
+    <p class="small muted" style="margin:8px 0 0">বাড়িওয়ালার নিরাপত্তার জন্য বৃত্তে আনুমানিক এলাকা দেখানো হয়। Visit confirm হলে ঠিক ঠিকানা আর বাড়ির গেট দেখাবে।</p></div>`;
+}
+function wireWhere(root, l) {
+  const box = root.querySelector('#wmap'); if (!box) return;
+  window.loadLeaflet().then(L => {
+    if (!box.isConnected) return;
+    box.innerHTML = ''; box.classList.add('osm');
+    const p = spot(l), map = L.map(box, { zoomControl: true, scrollWheelZoom: false, dragging: !matchMedia('(pointer: coarse)').matches }).setView(p, 15);
+    map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+    L.tileLayer(OSM.url, { attribution: OSM.attribution, maxZoom: OSM.maxZoom }).addTo(map);
+    L.circle(p, { radius: 280, color: '#167a6e', weight: 2, fillColor: '#1fa392', fillOpacity: .18 }).addTo(map);
+    L.marker(p, { interactive: false, icon: L.divIcon({ className: 'lmk', html: `<div class="pin lpin v on">${kTaka(l.rent)}</div>`, iconSize: [52, 26], iconAnchor: [26, 32] }) }).addTo(map);
+    box.addEventListener('click', () => map.scrollWheelZoom.enable(), { once: true });
+  }, () => {});
+}
 const TODAY = '2027-05-14', WD = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'], SLOTS = ['সকাল ১০টা', 'দুপুর ১২টা', 'বিকাল ৪টা', 'সন্ধ্যা ৬টা'];
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 function scheduler(l, visit) {
@@ -1260,6 +1364,7 @@ function viewListing(id) {
       </tbody></table>
       <div class="row" style="margin-top:12px">${l.facilities.map(f => chip('', S.facilityBn[f])).join('')}</div></div>
       <div class="duo">${costCard(l)}${nearCard(l)}</div>
+      ${whereCard(l)}
       <h2 style="margin-top:26px">আগের ভাড়াটিয়ারা যা বলেছেন</h2>
       ${revs.length ? revs.map(r => `<div class="card" style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><span>${stars(r.stars)}</span><span class="muted small">${esc(r.period)} · যাচাইকৃত ভাড়াটিয়া ${esc(r.by)}</span></div><p style="margin:.5em 0">${esc(r.text)}</p><span class="small muted">ছাড়ার কারণ: ${esc(r.reason)}</span></div>`).join('') : '<div class="card empty">এখনো কোনো review নেই।</div>'}
     </div>
@@ -1283,7 +1388,7 @@ function viewListing(id) {
   ${similar(l)}
   ${!mine && (l.status === 'Available' || l.status === 'Vacating Soon') ? `<div class="mbar"><div><b>${money(l.rent)}</b><small>/মাস · ${bn(l.beds)} বেড</small></div>${ph.length ? '<button type="button" class="btn" data-tour="liv">360°</button>' : ''}<button type="button" class="btn pri" id="ba2">আবেদন</button></div>` : ''}
   </div>`;
-  wireFav(app); wireCost(app, l); wireNear(app, l); wireSched(app, l, () => viewListing(id));
+  wireFav(app); wireCost(app, l); wireNear(app, l); wireWhere(app, l); wireSched(app, l, () => viewListing(id));
   app.querySelectorAll('[data-tour]').forEach(b => {
     const go = () => window.AsthaTour && window.AsthaTour.open({ start: b.dataset.tour, title: `${l.building}, ফ্ল্যাট ${l.flat} · ${S.areaBn[l.area] || l.area}` });
     b.addEventListener('click', go);
